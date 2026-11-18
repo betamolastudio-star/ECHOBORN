@@ -1,0 +1,408 @@
+/**
+ * All sound in ECHOBORN is synthesised at runtime with WebAudio: original, zero
+ * download, and easy to keep stylistically coherent.
+ */
+type Wave = OscillatorType;
+
+const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+
+export class Audio {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private sfxBus!: GainNode;
+  private musicBus!: GainNode;
+  private combatBus!: GainNode;
+  private delayIn!: GainNode;
+  private noise!: AudioBuffer;
+  private last = new Map<string, number>();
+  private sfxVol = 0.8;
+  private musicVol = 0.6;
+  private platformMuted = false;
+  private paused = false;
+  private seqTimer: number | null = null;
+  private nextNoteTime = 0;
+  private step = 0;
+  private intensity = 0;
+  private targetIntensity = 0;
+  private track: 'grove' | 'none' = 'none';
+  /** Listener position for panning (camera centre). */
+  listener = { x: 0, y: 0 };
+
+  constructor() {
+    const unlock = () => this.unlock();
+    for (const ev of ['pointerdown', 'touchend', 'keydown', 'click']) window.addEventListener(ev, unlock, { capture: true });
+  }
+
+  get ready(): boolean {
+    return !!this.ctx && this.ctx.state === 'running';
+  }
+
+  /** Must run inside a user gesture (iOS). Safe to call repeatedly. */
+  unlock(): void {
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.build();
+      }
+      if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume();
+    } catch {
+      /* audio unavailable: the game stays fully playable */
+    }
+  }
+
+  private build(): void {
+    const c = this.ctx!;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 4;
+    this.master = c.createGain();
+    this.master.connect(comp).connect(c.destination);
+    this.sfxBus = c.createGain();
+    this.sfxBus.connect(this.master);
+    this.musicBus = c.createGain();
+    this.musicBus.connect(this.master);
+    this.combatBus = c.createGain();
+    this.combatBus.gain.value = 0;
+    this.combatBus.connect(this.musicBus);
+    // a soft feedback delay for the lead line
+    this.delayIn = c.createGain();
+    const delay = c.createDelay(1);
+    delay.delayTime.value = 0.32;
+    const fb = c.createGain();
+    fb.gain.value = 0.32;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2200;
+    const wet = c.createGain();
+    wet.gain.value = 0.35;
+    this.delayIn.connect(delay);
+    delay.connect(lp).connect(fb).connect(delay);
+    lp.connect(wet).connect(this.musicBus);
+    const len = c.sampleRate;
+    this.noise = c.createBuffer(1, len, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.applyVolumes();
+    if (this.track !== 'none') this.startSequencer();
+  }
+
+  setVolumes(music: number, sfx: number): void {
+    this.musicVol = music;
+    this.sfxVol = sfx;
+    this.applyVolumes();
+  }
+
+  setPlatformMuted(m: boolean): void {
+    this.platformMuted = m;
+    this.applyVolumes();
+  }
+
+  /** Pause (ads, app in background, pause menu with audio off). */
+  setPaused(p: boolean): void {
+    this.paused = p;
+    if (!this.ctx) return;
+    if (p) void this.ctx.suspend();
+    else void this.ctx.resume();
+  }
+
+  private applyVolumes(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const m = this.platformMuted ? 0 : 1;
+    this.master.gain.setTargetAtTime(m, t, 0.02);
+    this.sfxBus.gain.setTargetAtTime(this.sfxVol * 0.9, t, 0.02);
+    this.musicBus.gain.setTargetAtTime(this.musicVol * 0.55, t, 0.05);
+  }
+
+  /** 0 = exploration, 1 = full combat layer. */
+  setIntensity(v: number): void {
+    this.targetIntensity = v;
+  }
+
+  // ------------------------------------------------------------ voices
+
+  private tone(type: Wave, f0: number, f1: number, dur: number, vol: number, when = 0, pan = 0, bus?: AudioNode): void {
+    const c = this.ctx!;
+    const t = c.currentTime + when;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const p = c.createStereoPanner();
+    p.pan.value = pan;
+    o.connect(g).connect(p).connect(bus ?? this.sfxBus);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  private hiss(dur: number, vol: number, type: BiquadFilterType, f0: number, f1: number, when = 0, pan = 0, q = 1, bus?: AudioNode): void {
+    const c = this.ctx!;
+    const t = c.currentTime + when;
+    const s = c.createBufferSource();
+    s.buffer = this.noise;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const p = c.createStereoPanner();
+    p.pan.value = pan;
+    s.connect(f).connect(g).connect(p).connect(bus ?? this.sfxBus);
+    s.start(t, Math.random() * 0.5);
+    s.stop(t + dur + 0.05);
+  }
+
+  /** Plays a named effect. World position (optional) drives pan and distance. */
+  play(id: string, x?: number, y?: number): void {
+    if (!this.ready || this.paused) return;
+    const now = performance.now();
+    const minGap = id === 'hit' || id === 'slash' ? 25 : 45;
+    if (now - (this.last.get(id) ?? 0) < minGap) return;
+    this.last.set(id, now);
+    let pan = 0;
+    let v = 1;
+    if (x !== undefined && y !== undefined) {
+      const dx = x - this.listener.x;
+      const dy = y - this.listener.y;
+      pan = Math.max(-0.7, Math.min(0.7, dx / 220));
+      v = Math.max(0.25, 1 - Math.hypot(dx, dy) / 420);
+    }
+    const r = 0.94 + Math.random() * 0.12; // tiny pitch variation keeps repeats lively
+    switch (id) {
+      case 'slash':
+        this.hiss(0.09, 0.32 * v, 'bandpass', 3800 * r, 1300, 0, pan, 2);
+        this.tone('triangle', 900 * r, 500, 0.05, 0.06 * v, 0, pan);
+        break;
+      case 'slashHeavy':
+        this.hiss(0.16, 0.42 * v, 'bandpass', 2600 * r, 700, 0, pan, 1.5);
+        this.tone('triangle', 520 * r, 220, 0.12, 0.1 * v, 0, pan);
+        break;
+      case 'ghostSlash':
+        this.hiss(0.12, 0.16 * v, 'bandpass', 2400, 900, 0, pan, 4);
+        this.tone('sine', 1320 * r, 990, 0.18, 0.05 * v, 0, pan);
+        break;
+      case 'hit':
+        this.tone('square', 190 * r, 60, 0.08, 0.16 * v, 0, pan);
+        this.hiss(0.04, 0.25 * v, 'highpass', 2500, 1500, 0, pan);
+        break;
+      case 'hurt':
+        this.tone('sawtooth', 420, 140, 0.22, 0.14, 0, 0);
+        this.hiss(0.1, 0.2, 'lowpass', 1800, 400);
+        break;
+      case 'death':
+        [0, 0.12, 0.24, 0.4].forEach((w, i) => this.tone('triangle', mtof(69 - i * 5), mtof(66 - i * 5), 0.25, 0.12, w));
+        break;
+      case 'dodge':
+        this.hiss(0.16, 0.22, 'highpass', 900, 4200, 0, 0, 0.8);
+        break;
+      case 'denied':
+        this.tone('square', 160, 150, 0.06, 0.07);
+        this.tone('square', 130, 120, 0.08, 0.07, 0.07);
+        break;
+      case 'emberThrow':
+        this.tone('triangle', 300 * r, 640, 0.14, 0.1 * v, 0, pan);
+        break;
+      case 'seedLand':
+        this.tone('square', 1400, 1200, 0.03, 0.05 * v, 0, pan);
+        this.tone('square', 1400, 1200, 0.03, 0.04 * v, 0.2, pan);
+        break;
+      case 'burst':
+        this.hiss(0.45, 0.5 * v, 'lowpass', 1600, 160, 0, pan);
+        this.tone('sine', 110, 38, 0.35, 0.4 * v, 0, pan);
+        break;
+      case 'burstSmall':
+        this.hiss(0.22, 0.3 * v, 'lowpass', 2200, 300, 0, pan);
+        this.tone('sine', 160, 60, 0.18, 0.2 * v, 0, pan);
+        break;
+      case 'blink':
+        this.tone('sine', 420, 1700, 0.14, 0.14 * v, 0, pan);
+        this.tone('triangle', 2100, 2600, 0.12, 0.05 * v, 0.06, pan);
+        break;
+      case 'pulse':
+        this.tone('sine', 150, 40, 0.38, 0.38 * v, 0, pan);
+        this.hiss(0.3, 0.25 * v, 'lowpass', 900, 200, 0, pan);
+        break;
+      case 'pulseSmall':
+        this.tone('sine', 200, 70, 0.2, 0.22 * v, 0, pan);
+        break;
+      case 'mirror':
+        [72, 76, 79, 84].forEach((m, i) => this.tone('sine', mtof(m) * 1.003, mtof(m), 0.7, 0.06, i * 0.05));
+        break;
+      case 'phantom':
+        this.tone('sine', 1760 * r, 1320, 0.25, 0.07 * v, 0, pan);
+        this.hiss(0.08, 0.12 * v, 'bandpass', 3000, 1800, 0, pan, 3);
+        break;
+      case 'reflect':
+        this.tone('square', 1800, 2400, 0.08, 0.08 * v, 0, pan);
+        break;
+      case 'spawn':
+        this.tone('sine', 220, 880, 0.4, 0.1, 0);
+        this.tone('triangle', 330, 1100, 0.4, 0.05, 0.05);
+        break;
+      case 'enemyDie':
+        this.hiss(0.18, 0.28 * v, 'bandpass', 1800, 500, 0, pan, 1);
+        this.tone('triangle', 600 * r, 120, 0.2, 0.12 * v, 0, pan);
+        break;
+      case 'skitterTele':
+        for (let i = 0; i < 4; i++) this.tone('square', 1300, 1250, 0.02, 0.05 * v, i * 0.07, pan);
+        break;
+      case 'emberTele':
+        this.hiss(0.5, 0.12 * v, 'bandpass', 600, 2400, 0, pan, 3);
+        break;
+      case 'thudTele':
+        this.tone('sawtooth', 70, 90, 0.5, 0.12 * v, 0, pan);
+        break;
+      case 'lunge':
+        this.hiss(0.14, 0.2 * v, 'bandpass', 1500, 3500, 0, pan, 1);
+        break;
+      case 'charge':
+        this.hiss(0.6, 0.25 * v, 'lowpass', 500, 300, 0, pan);
+        break;
+      case 'thud':
+        this.tone('sine', 90, 30, 0.4, 0.5 * v, 0, pan);
+        this.hiss(0.2, 0.3 * v, 'lowpass', 800, 100, 0, pan);
+        break;
+      case 'tink':
+        this.tone('square', 2200 * r, 2000, 0.05, 0.06 * v, 0, pan);
+        break;
+      case 'burn':
+        for (let i = 0; i < 6; i++) this.hiss(0.05, 0.15 * v, 'highpass', 3000, 2000, i * 0.06 + Math.random() * 0.03, pan);
+        this.hiss(0.6, 0.15 * v, 'lowpass', 1200, 300, 0, pan);
+        break;
+      case 'rumble':
+        this.hiss(0.4, 0.3 * v, 'lowpass', 300, 120, 0, pan);
+        break;
+      case 'plateOn':
+        this.tone('square', 600, 600, 0.04, 0.06, 0, pan);
+        this.tone('square', 900, 900, 0.05, 0.06, 0.05, pan);
+        break;
+      case 'plateOff':
+        this.tone('square', 500, 500, 0.04, 0.04, 0, pan);
+        break;
+      case 'solve':
+        [67, 71, 74, 79].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.3, 0.1, i * 0.08));
+        break;
+      case 'shrine':
+        [64, 71, 76, 83].forEach((m, i) => this.tone('sine', mtof(m), mtof(m), 1.1, 0.07, i * 0.12));
+        break;
+      case 'lantern':
+        [72, 79].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.6, 0.08, i * 0.1));
+        break;
+      case 'mote':
+        this.tone('sine', 900, 1500, 0.12, 0.08);
+        break;
+      case 'echoGained':
+        [62, 66, 69, 74, 78].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.35, 0.1, i * 0.07));
+        break;
+      case 'fusion':
+        [50, 57, 62, 66, 69, 74].forEach((m, i) => this.tone(i < 2 ? 'triangle' : 'sine', mtof(m), mtof(m), 1.4, 0.08, i * 0.06));
+        this.hiss(1, 0.08, 'bandpass', 800, 5000, 0, 0, 2);
+        break;
+      case 'rift':
+        this.tone('sawtooth', 55, 40, 1.4, 0.18);
+        this.tone('sine', 880, 220, 1.2, 0.06);
+        this.hiss(1.2, 0.3, 'bandpass', 300, 2400, 0, 0, 1);
+        break;
+      case 'ui':
+        this.tone('square', 1100, 1100, 0.025, 0.03);
+        break;
+      case 'uiOk':
+        this.tone('triangle', 880, 1320, 0.08, 0.06);
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------ music
+
+  playTrack(t: 'grove'): void {
+    this.track = t;
+    if (this.ctx) this.startSequencer();
+  }
+
+  private startSequencer(): void {
+    if (this.seqTimer !== null || !this.ctx) return;
+    this.nextNoteTime = this.ctx.currentTime + 0.1;
+    this.seqTimer = window.setInterval(() => this.schedule(), 50);
+  }
+
+  private schedule(): void {
+    const c = this.ctx;
+    if (!c || this.paused || c.state !== 'running') return;
+    this.intensity += (this.targetIntensity - this.intensity) * 0.05;
+    this.combatBus.gain.setTargetAtTime(this.intensity, c.currentTime, 0.3);
+    const eighth = 60 / 92 / 2;
+    while (this.nextNoteTime < c.currentTime + 0.2) {
+      this.playStep(this.step, this.nextNoteTime - c.currentTime);
+      this.nextNoteTime += eighth;
+      this.step = (this.step + 1) % 128; // 16 bars of 8 eighths
+    }
+  }
+
+  private playStep(step: number, when: number): void {
+    const bar = Math.floor(step / 8) % 8;
+    const beat = step % 8;
+    const CH = [
+      [50, 53, 57, 64],
+      [46, 50, 53, 57],
+      [48, 52, 55, 62],
+      [45, 48, 52, 55],
+    ];
+    const ROOT = [38, 34, 36, 33];
+    const chord = CH[bar % 4];
+    const music = this.musicBus;
+    // pad: soft chord at the start of each bar
+    if (beat === 0) for (const n of chord) this.tone('triangle', mtof(n), mtof(n), 3.2, 0.035, when, 0, music);
+    // bass
+    if (beat === 0 || beat === 5) this.tone('sine', mtof(ROOT[bar % 4]), mtof(ROOT[bar % 4]), beat === 0 ? 1.2 : 0.5, 0.12, when, 0, music);
+    // melody (second half of the 16-bar loop is livelier)
+    const MEL = [
+      [69, 0, 72, 0, 74, 0, 0, 69],
+      [65, 0, 67, 69, 0, 0, 65, 0],
+      [67, 0, 64, 0, 67, 69, 72, 0],
+      [69, 0, 0, 0, 67, 0, 64, 0],
+      [74, 0, 72, 0, 69, 0, 72, 74],
+      [77, 0, 0, 74, 0, 72, 0, 0],
+      [76, 0, 74, 0, 72, 0, 67, 0],
+      [69, 0, 0, 0, 0, 0, 0, 0],
+    ];
+    const half = Math.floor(step / 64);
+    const n = MEL[bar][beat];
+    if (n && (half === 1 || bar < 4)) {
+      const o = this.ctx!;
+      const t = o.currentTime + when;
+      const osc = o.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = mtof(n);
+      const f = o.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 1400;
+      const g = o.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.03, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.connect(f).connect(g);
+      g.connect(music);
+      g.connect(this.delayIn);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    }
+    // soft shaker
+    if (beat % 2 === 1) this.hiss(0.04, 0.025, 'highpass', 7000, 6000, when, 0.2, 1, music);
+    // combat layer: arpeggio + kick + snare (faded in by intensity)
+    const cb = this.combatBus;
+    const arp = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[3] + 12];
+    this.tone('square', mtof(arp[beat % 4]), mtof(arp[beat % 4]), 0.12, 0.02, when, beat % 2 ? 0.3 : -0.3, cb);
+    if (beat % 4 === 0) this.tone('sine', 120, 40, 0.18, 0.3, when, 0, cb);
+    if (beat % 4 === 2) this.hiss(0.12, 0.12, 'bandpass', 1800, 900, when, 0, 1, cb);
+  }
+}

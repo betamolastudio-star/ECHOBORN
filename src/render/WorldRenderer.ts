@@ -5,6 +5,10 @@ import { paintGround, paintRowStrip, STRIP_OVER } from '../art/world.ts';
 import type { Audio } from '../audio/Audio.ts';
 import type { Actor } from '../sim/Actor.ts';
 import { Blast, EmberSeed, EnemyBomb, Ghost, Phantom, Wave, type Effect } from '../sim/echo/effects.ts';
+import { AnchorBolt, OrbitGroup, RecallDisc, Rewind, Tether, Zone } from '../sim/echo/prims.ts';
+import { Hazard, Shard } from '../sim/hazards.ts';
+import { EchoWarden } from '../sim/enemies2.ts';
+import { DriftSpan, FallenSpan, Lever, ResinPod, RootSocket } from '../sim/props2.ts';
 import { ECHOES } from '../sim/echo/data.ts';
 import type { Enemy } from '../sim/enemies.ts';
 import type { Player } from '../sim/Player.ts';
@@ -21,7 +25,16 @@ const ENEMY_POSES: Record<string, string[]> = {
   emberling: ['idle0', 'idle1', 'walk0', 'walk1', 'windup', 'lunge', 'hurt', 'spawn'],
   skitterling: ['idle0', 'walk0', 'walk1', 'windup', 'lunge', 'hurt', 'spawn'],
   thudhorn: ['idle0', 'walk0', 'walk1', 'windup', 'lunge', 'stunned', 'hurt', 'spawn'],
+  phasemoth: ['idle0', 'idle1', 'walk0', 'walk1', 'windup', 'lunge', 'hurt', 'vulnerable', 'spawn'],
+  warden: ['idle0', 'idle1', 'walk0', 'walk1', 'windup', 'lunge', 'hurt', 'attune', 'spawn'],
+  sentinel: ['idle0', 'idle1', 'windup', 'lunge', 'hurt', 'vulnerable', 'spawn'],
+  rootbound: ['idle0', 'idle1', 'windup', 'lunge', 'exhausted', 'hurt', 'spawn'],
+  knight: ['idle0', 'idle1', 'walk0', 'walk1', 'windup', 'lunge', 'dash', 'vulnerable', 'hurt', 'spawn'],
 };
+const SHADOW: Record<string, string> = { thudhorn: 'fx_shadowL', rootbound: 'fx_shadowL', knight: 'fx_shadowL', warden: 'fx_shadowM', sentinel: 'fx_shadowM' };
+const CATEGORY_TINT: Record<string, number> = { flame: 0xf2a65a, force: 0x63d2c0, space: 0x7fd8ff, time: 0xc7a4ff };
+const HAZARD_TINT: Record<string, number> = { roots: 0xd0603a, beam: 0xa98cff, slash: 0xff4a4a, scar: 0xff6ad0, slam: 0xff7a3a, resonance: 0x63d2c0 };
+const MAX_TRANSIENTS = 140;
 
 const hexNum = (s: string) => parseInt(s.slice(1), 16);
 
@@ -62,26 +75,36 @@ export class WorldRenderer {
   private time = 0;
   private ambientT = 0;
   shakeEnabled = true;
+  /** Called when a boss is announced (the game layer shows its name). */
+  onBossIntro: (name: string) => void = () => {};
+  private halos = new Map<number, Phaser.GameObjects.Image>();
+  private fragments: { img: Phaser.GameObjects.Image; x: number; y: number; ph: number; sp: number }[] = [];
+  private fogs: { img: Phaser.GameObjects.Image; x: number; y: number; sp: number }[] = [];
   /** Hides the guide wisp (e.g. during the intro beat). */
   wispVisible = true;
 
-  constructor(scene: Phaser.Scene, world: World, audio: Audio) {
+  constructor(scene: Phaser.Scene, world: World, audio: Audio, areaId = 'grove') {
     this.scene = scene;
     this.world = world;
     this.audio = audio;
     const map = world.map;
 
-    // ground and baked rows
-    const ground = paintGround(map);
-    addSheet(scene, 'ground', ground, { g: [0, 0, ground.width, ground.height] });
-    scene.add.image(0, 0, 'ground', 'g').setOrigin(0).setDepth(D_GROUND);
+    // bridges that appear and vanish are sprites, so the baked ground shows the void under them
+    const dynamicVoid = new Set<string>();
+    for (const p of world.props) if (p instanceof DriftSpan || p instanceof FallenSpan) for (const [tx, ty] of p.tiles) dynamicVoid.add(`${tx},${ty}`);
+    // ground and baked rows (texture keys are per area so nothing stale survives a switch)
+    const gKey = `ground_${areaId}`;
+    const ground = paintGround(map, dynamicVoid);
+    addSheet(scene, gKey, ground, { g: [0, 0, ground.width, ground.height] });
+    scene.add.image(0, 0, gKey, 'g').setOrigin(0).setDepth(D_GROUND);
     for (let ty = 0; ty < map.h; ty++) {
       const s = paintRowStrip(map, ty);
       if (!s) continue;
-      const key = `strip${ty}`;
+      const key = `strip_${areaId}_${ty}`;
       addSheet(scene, key, s, { s: [0, 0, s.width, s.height] });
       scene.add.image(0, ty * TILE - STRIP_OVER, key, 's').setOrigin(0).setDepth((ty + 1) * TILE);
     }
+    if (areaId === 'crossing') this.buildCrossingAmbience();
     // trees, tall grass, water shimmer
     for (let ty = 0; ty < map.h; ty++) {
       for (let tx = 0; tx < map.w; tx++) {
@@ -117,6 +140,7 @@ export class WorldRenderer {
     // particles
     this.sparks = scene.add.particles(0, 0, 'fx', {
       frame: 'fx_px',
+      maxParticles: 260,
       lifespan: { min: 250, max: 520 },
       speed: { min: 40, max: 130 },
       scale: { start: 1, end: 0 },
@@ -127,6 +151,7 @@ export class WorldRenderer {
     this.sparks.setDepth(D_TOP - 5);
     this.puffs = scene.add.particles(0, 0, 'fx', {
       frame: 'fx_puff',
+      maxParticles: 120,
       lifespan: { min: 300, max: 600 },
       speed: { min: 10, max: 40 },
       scale: { start: 0.9, end: 0.2 },
@@ -143,7 +168,15 @@ export class WorldRenderer {
 
     // a warm light wash from the upper left, fixed to the screen
     const cam = scene.cameras.main;
-    scene.add.image(0, 0, 'fx', 'glow').setScrollFactor(0).setOrigin(0.5).setScale(18).setTint(0xffe2a8).setAlpha(0.13).setBlendMode(Phaser.BlendModes.ADD).setDepth(D_TOP + 10);
+    scene.add
+      .image(0, 0, 'fx', 'glow')
+      .setScrollFactor(0)
+      .setOrigin(0.5)
+      .setScale(18)
+      .setTint(areaId === 'crossing' ? 0xb8a8ff : 0xffe2a8)
+      .setAlpha(areaId === 'crossing' ? 0.1 : 0.13)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(D_TOP + 10);
     if (scene.game.renderer.type === Phaser.WEBGL) {
       try {
         cam.postFX.addVignette(0.5, 0.5, 0.92, 0.28);
@@ -151,6 +184,37 @@ export class WorldRenderer {
         /* postFX not available */
       }
     }
+  }
+
+  /** Floating islands drifting through the void, and slow banks of fracture mist. */
+  private buildCrossingAmbience(): void {
+    const map = this.world.map;
+    let n = 0;
+    for (let ty = 2; ty < map.h - 2 && n < 26; ty += 3) {
+      for (let tx = 2; tx < map.w - 2 && n < 26; tx += 4) {
+        if (map.charAt(tx, ty) !== 'v' || hash2(tx, ty, 71) > 0.16) continue;
+        let clear = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (map.charAt(tx + dx, ty + dy) !== 'v') clear = false;
+        if (!clear) continue;
+        const x = tx * TILE + 8;
+        const y = ty * TILE + 8;
+        const img = this.scene.add.image(x, y, 'fx2', `fragment${n % 3}`).setDepth(D_DECAL - 20).setAlpha(0.85).setScale(n % 4 === 0 ? 1 : 0.75);
+        this.fragments.push({ img, x, y, ph: hash2(tx, ty, 2) * 6, sp: 0.5 + hash2(tx, ty, 3) });
+        n++;
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = hash2(i, 1, 5) * map.pixelW;
+      const y = hash2(i, 2, 5) * map.pixelH;
+      const img = this.scene.add.image(x, y, 'fx2', 'fx_fog').setScale(3 + hash2(i, 3, 5) * 2).setAlpha(0.35).setTint(0xb8a8ff).setDepth(D_TOP - 30).setBlendMode(Phaser.BlendModes.ADD);
+      this.fogs.push({ img, x, y, sp: 4 + hash2(i, 4, 5) * 6 });
+    }
+  }
+
+  private animateAmbience(): void {
+    for (const f of this.fragments) f.img.setPosition(f.x + Math.sin(this.time * 0.3 * f.sp + f.ph) * 6, f.y + Math.sin(this.time * 0.8 * f.sp + f.ph) * 3);
+    const W = this.world.map.pixelW;
+    for (const f of this.fogs) f.img.setPosition(((f.x + this.time * f.sp) % (W + 200)) - 100, f.y + Math.sin(this.time * 0.2 + f.x) * 8);
   }
 
   private makeActorView(tex: string, frame: string, shadow: string): ActorView {
@@ -176,6 +240,7 @@ export class WorldRenderer {
     this.drawRibbon();
     this.syncWisp(dt);
     this.animateWorld(dt);
+    if (this.fragments.length || this.fogs.length) this.animateAmbience();
     this.updateTransients(dt);
     this.ambient(dt);
     for (const fx of w.fx) this.handleFx(fx);
@@ -207,12 +272,15 @@ export class WorldRenderer {
       seen.add(e.id);
       let v = this.enemyViews.get(e.id);
       if (!v) {
-        v = this.makeActorView(e.kind, `${e.kind}_right_spawn`, e.kind === 'thudhorn' ? 'fx_shadowL' : 'fx_shadowM');
+        v = this.makeActorView(e.kind, `${e.kind}_right_spawn`, SHADOW[e.kind] ?? 'fx_shadowM');
+        if (e.kind === 'rootbound') v.shadow.setScale(2.2, 1.8);
         this.enemyViews.set(e.id, v);
       }
       const x = lerp(e.px, e.x, a);
       const y = lerp(e.py, e.y, a);
-      v.sprite.setPosition(Math.round(x), Math.round(y) + Math.ceil(e.r * 0.5)).setDepth(y);
+      const hover = e.kind === 'phasemoth' && e.state !== 'grounded' && !e.dead ? 6 + Math.sin(this.time * 6 + e.id) * 2 : 0;
+      v.sprite.setPosition(Math.round(x), Math.round(y) + Math.ceil(e.r * 0.5) - Math.round(hover)).setDepth(y);
+      if (e instanceof EchoWarden) this.syncHalo(e, x, y);
       v.shadow.setPosition(Math.round(x), Math.round(y) + 1);
       v.sprite.setFrame(enemyFrame(e));
       if (e.dead) {
@@ -232,7 +300,20 @@ export class WorldRenderer {
       v.sprite.destroy();
       v.shadow.destroy();
       this.enemyViews.delete(id);
+      this.halos.get(id)?.destroy();
+      this.halos.delete(id);
     }
+  }
+
+  /** The Warden's halo shows the echo family it has attuned to. */
+  private syncHalo(e: EchoWarden, x: number, y: number): void {
+    let h = this.halos.get(e.id);
+    if (!h) {
+      h = this.scene.add.image(x, y, 'fx2', 'wardenHalo').setBlendMode(Phaser.BlendModes.ADD);
+      this.halos.set(e.id, h);
+    }
+    const tint = e.attuned ? CATEGORY_TINT[e.attuned] : 0x8a93a3;
+    h.setPosition(Math.round(x + 1), Math.round(y) - 26).setDepth(y - 0.5).setTint(tint).setAlpha(e.dead ? 0 : e.attuned ? 0.85 + Math.sin(this.time * 8) * 0.15 : 0.35).setRotation(this.time * (e.attuned ? 1.5 : 0.4));
   }
 
   private drawDizzy(x: number, y: number): void {
@@ -266,7 +347,15 @@ export class WorldRenderer {
     if (p instanceof Bramble) return [img(`bramble${(p.x + p.y) % 2}`).setOrigin(0.5, 1).setPosition(p.x, p.y + 8).setDepth(p.y + 7)];
     if (p instanceof Boulder) return [img('boulder').setOrigin(0.5, 0.8), s.add.image(p.x, p.y + 6, 'fx', 'fx_shadowM').setDepth(D_SHADOW)];
     if (p instanceof Plate) return [img('plate').setDepth(D_DECAL + 5)];
-    if (p instanceof Gate) return [img(p.style === 'rift' ? 'gateRift0' : 'gateVines0').setOrigin(0.5, 1).setPosition(p.x, p.y + 8).setDepth(p.y + 7)];
+    if (p instanceof Gate) {
+      if (p.style === 'rift') return [img('gateRift0').setOrigin(0.5, 1).setPosition(p.x, p.y + 8).setDepth(p.y + 7)];
+      return [s.add.image(p.x, p.y + 9, 'fx2', `vine${Math.floor(hash2(p.x, p.y, 3) * 3)}_0`).setOrigin(0.5, 1).setDepth(p.y + 7)];
+    }
+    if (p instanceof DriftSpan) return [s.add.image(p.x, p.y, 'fx2', 'driftSpan').setOrigin(0.5, 0.36).setDepth(D_DECAL + 2), s.add.image(p.x, p.y + 24, 'fx', 'fx_shadowL').setDepth(D_DECAL + 1).setAlpha(0.6)];
+    if (p instanceof FallenSpan) return [s.add.image(p.x, p.y - p.hh, 'fx2', 'fallenSpan').setOrigin(0.5, 0).setDepth(D_DECAL + 2)];
+    if (p instanceof RootSocket) return [s.add.image(p.x, p.y, 'fx2', 'socket').setDepth(D_DECAL + 5)];
+    if (p instanceof Lever) return [s.add.image(p.x, p.y + 4, 'fx2', p.pulled ? 'leverOn' : 'lever').setOrigin(0.5, 1).setDepth(p.y + 3)];
+    if (p instanceof ResinPod) return [s.add.image(p.x, p.y + 5, 'fx2', 'resinPod').setOrigin(0.5, 1).setDepth(p.y + 4), s.add.image(p.x, p.y - 2, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setScale(0.8).setDepth(D_TOP - 21)];
     if (p instanceof Shrine) {
       const glow = s.add.image(p.x, p.y - 16, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xc7a4ff).setScale(1.4).setDepth(p.y + 6);
       return [img('shrine').setOrigin(0.5, 1).setPosition(p.x, p.y + 6).setDepth(p.y + 5), s.add.image(p.x, p.y - 18, 'props', 'crystal').setDepth(p.y + 6), glow];
@@ -289,8 +378,8 @@ export class WorldRenderer {
       if (p.interactable) this.drawPrompt(p.x, p.y - 14, p);
     } else if (p instanceof Plate) v[0].setFrame(p.pressed ? 'plateOn' : 'plate');
     else if (p instanceof Gate) {
-      const f = Math.floor(this.time * 6 + p.x * 0.1) % 3;
-      v[0].setFrame(`${p.style === 'rift' ? 'gateRift' : 'gateVines'}${f}`);
+      if (p.style === 'rift') v[0].setFrame(`gateRift${Math.floor(this.time * 6 + p.x * 0.1) % 3}`);
+      else v[0].setFrame(`vine${Math.floor(hash2(p.x, p.y, 3) * 3)}_${Math.floor(this.time * 3 + p.y * 0.07) % 4}`);
       const target = p.open ? 0 : 1;
       const cur = v[0].scaleY;
       const next = lerp(cur, target, 0.18);
@@ -305,6 +394,28 @@ export class WorldRenderer {
       v[1].setAlpha(p.lit ? 0.35 + Math.sin(this.time * 7) * 0.04 : 0);
     } else if (p instanceof Sign) {
       this.drawPrompt(p.x, p.y - 14, p);
+    } else if (p instanceof DriftSpan) {
+      v[0].setPosition(p.x, p.y);
+      v[1].setPosition(p.x, p.y + 30).setAlpha(0.3);
+      v[0].setTint(p.anchored > 0 ? (p.bridged ? 0xfff0c0 : 0xd8d0c0) : 0xffffff);
+      // a gold line marks where the span lines up with the crossing
+      if (!p.bridged) {
+        const aligned = Math.abs(p.y - p.alignedY) < 12;
+        this.gGround.lineStyle(1, aligned ? 0xffe28a : 0xe8cf7e, aligned ? 0.9 : 0.35).strokeRect(p.x - p.hw, p.alignedY - 8, p.hw * 2, 16);
+      }
+    } else if (p instanceof FallenSpan) {
+      const ghost = p.state === 'fallen';
+      v[0].setAlpha(ghost ? 0.22 + Math.sin(this.time * 3) * 0.08 : p.state === 'restored' && p.restoreT < 2 && Math.floor(this.time * 8) % 2 ? 0.5 : 1);
+      v[0].setTint(ghost ? 0xffb3d9 : 0xffffff).setBlendMode(ghost ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+      if (p.state === 'restored') this.countdown(p.x + 12, p.y - p.hh, p.restoreT / 9, 0xffb3d9);
+    } else if (p instanceof RootSocket) {
+      v[0].setFrame(p.pressed ? 'socketOn' : 'socket');
+    } else if (p instanceof Lever) {
+      v[0].setFrame(p.pulled ? 'leverOn' : 'lever');
+      if (p.interactable) this.drawPrompt(p.x, p.y - 18, p);
+    } else if (p instanceof ResinPod) {
+      v[0].setVisible(p.ready).setPosition(p.x, p.y + 5).setDepth(p.y + 4).setScale(1 + Math.sin(this.time * 4 + p.x) * 0.04);
+      v[1].setVisible(p.ready).setPosition(p.x, p.y - 2).setAlpha(0.35 + Math.sin(this.time * 4) * 0.1);
     }
   }
 
@@ -342,8 +453,8 @@ export class WorldRenderer {
 
   private makePickup(p: Pickup): Phaser.GameObjects.Image[] {
     const s = this.scene;
-    const color = p.echo ? hexNum(ECHOES[p.echo].color) : 0xa8dc7c;
-    const core = s.add.image(p.x, p.y, 'props', p.echo ? `orb_${p.echo}` : 'mote');
+    const color = p.echo ? hexNum(ECHOES[p.echo].color) : p.type === 'upgrade' ? 0xe8cf7e : 0xa8dc7c;
+    const core = p.type === 'upgrade' ? s.add.image(p.x, p.y, 'fx2', 'orb_upgrade') : s.add.image(p.x, p.y, 'props', p.echo ? `orb_${p.echo}` : 'mote');
     const glow = s.add.image(p.x, p.y, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(p.echo ? 1.3 : 0.6).setDepth(D_TOP - 3);
     return [core, glow];
   }
@@ -376,6 +487,32 @@ export class WorldRenderer {
           this.effectViews.set(e.id, v);
         }
         v.setPosition(Math.round(e.x), Math.round(e.y) + 2).setDepth(e.y).setFrame(heroFrame(e.facing, e.pose, e.t * 1.5, 0)).setAlpha(0.75 * e.alpha);
+      } else if (e instanceof Zone) {
+        this.drawZone(e);
+      } else if (e instanceof OrbitGroup) {
+        this.drawOrbit(e);
+      } else if (e instanceof AnchorBolt) {
+        this.chain(e.x0, e.y0 - 4, e.x, e.y - 4, 1);
+        this.gTop.fillStyle(0xe8cf7e, 1).fillRect(Math.round(e.x) - 2, Math.round(e.y) - 6, 4, 4);
+      } else if (e instanceof Tether) {
+        this.chain(e.ax, e.ay, e.x, e.y - 2, 0.9);
+        this.countdown(e.x, e.y - 22, e.remaining / e.dur, 0xe8cf7e);
+        const v = this.effectImage(e, 'glow', 0xe8cf7e);
+        v.setPosition(e.x, e.y).setDepth(D_DECAL + 6).setScale(0.7, 0.4).setAlpha(0.35);
+      } else if (e instanceof RecallDisc) {
+        this.drawDisc(e);
+      } else if (e instanceof Rewind) {
+        this.drawRewind(e.x, e.y, e.t / e.delay);
+      } else if (e instanceof Hazard) {
+        this.drawHazard(e);
+      } else if (e instanceof Shard) {
+        let v = this.effectViews.get(e.id);
+        if (!v) {
+          v = this.scene.add.image(e.x, e.y, 'fx2', 'fx_shard');
+          this.effectViews.set(e.id, v);
+        }
+        v.setPosition(e.x, e.y - 8).setRotation(e.angle).setDepth(e.y).setTint(e.reflected ? 0x63d2c0 : 0xffffff);
+        this.gGround.fillStyle(0x1d1a2b, 0.35).fillEllipse(e.x, e.y, 6, 3);
       } else if (e instanceof Phantom) {
         let v = this.effectViews.get(e.id) as Phaser.GameObjects.Sprite | undefined;
         if (!v) {
@@ -390,6 +527,11 @@ export class WorldRenderer {
       v.destroy();
       this.effectViews.delete(id);
     }
+    for (const [id, list] of this.zoneSprites) {
+      if (seen.has(id)) continue;
+      list.forEach((o) => o.destroy());
+      this.zoneSprites.delete(id);
+    }
   }
 
   private effectImage(e: Effect, frame: string, tint: number): Phaser.GameObjects.Image {
@@ -399,6 +541,124 @@ export class WorldRenderer {
       this.effectViews.set(e.id, v);
     }
     return v;
+  }
+
+  private zoneSprites = new Map<number, Phaser.GameObjects.Image[]>();
+
+  /** Thorn cells grow as spikes; snares are gold runes; wells swirl. */
+  private drawZone(z: Zone): void {
+    if (z.o.style === 'thorn') {
+      let list = this.zoneSprites.get(z.id);
+      if (!list) {
+        list = z.o.cells.map((c) => this.scene.add.image(c.x, c.y + 4, 'fx2', 'thorn0').setOrigin(0.5, 1).setDepth(c.y + 3));
+        this.zoneSprites.set(z.id, list);
+      }
+      const g = z.grown;
+      const wither = z.remaining < 0.5 ? z.remaining / 0.5 : 1;
+      list.forEach((img, i) => {
+        const c = z.o.cells[i];
+        img.setFrame(`thorn${g < 0.4 ? 0 : g < 0.9 ? 1 : 2}`).setScale((c.r / 6) * (0.9 + Math.sin(this.time * 9 + i) * 0.04), (c.r / 6) * wither).setAlpha(wither);
+      });
+      if (z.o.blocks) for (const c of z.o.cells) this.gGround.fillStyle(0x3a2a1e, 0.25 * wither).fillEllipse(c.x, c.y + 3, c.r * 2.4, c.r * 1.2);
+    } else {
+      const k = Math.min(1, z.remaining / 0.6);
+      for (const c of z.o.cells) {
+        this.gGround.lineStyle(1, 0xe8cf7e, 0.7 * k).strokeEllipse(c.x, c.y, c.r * 2, c.r * 1.3);
+        this.gGround.fillStyle(0xe8cf7e, 0.1 * k).fillEllipse(c.x, c.y, c.r * 2, c.r * 1.3);
+        for (let i = 0; i < 6; i++) {
+          const a = this.time * (z.o.pull > 0 ? -2 : 0.6) + (i / 6) * Math.PI * 2;
+          this.gGround.fillStyle(0xffe28a, 0.8 * k).fillRect(Math.round(c.x + Math.cos(a) * c.r * 0.8), Math.round(c.y + Math.sin(a) * c.r * 0.5), 2, 2);
+        }
+      }
+    }
+  }
+
+  private drawOrbit(o: OrbitGroup): void {
+    const k = o.remaining < 0.6 ? o.remaining / 0.6 : 1;
+    if (o.o.well) {
+      this.gGround.fillStyle(0x7a52d6, 0.12 * k).fillEllipse(o.x, o.y, o.o.well.r * 2, o.o.well.r * 1.4);
+      this.gGround.lineStyle(1, 0xa98cff, 0.5 * k).strokeEllipse(o.x, o.y, o.o.well.r * 2, o.o.well.r * 1.4);
+    }
+    let list = this.zoneSprites.get(o.id);
+    if (!list) {
+      list = o.cores.map(() => this.scene.add.image(0, 0, 'fx2', 'fx_core').setBlendMode(Phaser.BlendModes.ADD));
+      this.zoneSprites.set(o.id, list);
+    }
+    o.cores.forEach((c, i) => {
+      list![i]?.setPosition(c.x, c.y).setDepth(c.y + 10).setAlpha(k);
+      // a short trail behind each core
+      this.gTop.fillStyle(0x9fe8ff, 0.35 * k).fillCircle(c.x - Math.cos(this.time * o.o.spin) * 2, c.y - Math.sin(this.time * o.o.spin) * 1.5, 2);
+    });
+  }
+
+  private drawDisc(d: RecallDisc): void {
+    // the recorded path, the disc's memory of where it has been
+    const tr = d.trace;
+    for (let i = 1; i < tr.length; i += 2) this.gGround.fillStyle(0xffb3d9, 0.25 + (i / tr.length) * 0.35).fillRect(Math.round(tr[i].x) - 1, Math.round(tr[i].y) + 5, 2, 2);
+    let v = this.effectViews.get(d.id) as Phaser.GameObjects.Image | undefined;
+    if (!v) {
+      v = this.scene.add.image(d.x, d.y, 'fx2', 'fx_disc0');
+      this.effectViews.set(d.id, v);
+    }
+    v.setPosition(Math.round(d.x), Math.round(d.y)).setFrame(`fx_disc${Math.floor(this.time * 20) % 2}`).setDepth(d.y + 10).setTint(d.phase === 'back' ? 0xffd8ec : 0xffffff);
+    this.gGround.fillStyle(0x1d1a2b, 0.35).fillEllipse(d.x, d.y + 7, 8, 3);
+  }
+
+  /** A spiral that converges where a power is about to happen again. */
+  private drawRewind(x: number, y: number, k: number): void {
+    for (let i = 0; i < 10; i++) {
+      const a = -this.time * 6 + i * 0.7;
+      const r = (1 - k) * 22 + i * 1.2;
+      this.gTop.fillStyle(0xffb3d9, 0.5 + 0.4 * k).fillRect(Math.round(x + Math.cos(a) * r), Math.round(y - 6 + Math.sin(a) * r * 0.6), 2, 2);
+    }
+  }
+
+  private chain(x0: number, y0: number, x1: number, y1: number, alpha: number): void {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.max(1, Math.floor(len / 4));
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      this.gTop.fillStyle(i % 2 ? 0x8a6430 : 0xe8cf7e, alpha).fillRect(Math.round(x0 + (x1 - x0) * k) - 1, Math.round(y0 + (y1 - y0) * k + Math.sin(k * Math.PI) * 3) - 1, 3, 2);
+    }
+  }
+
+  /** Small arc that empties as a timed effect runs out. */
+  private countdown(x: number, y: number, k: number, col: number): void {
+    const g = this.gTop;
+    g.lineStyle(2, 0x1a2a35, 0.8).beginPath().arc(x, y, 5, 0, Math.PI * 2).strokePath();
+    g.lineStyle(2, col, 1).beginPath().arc(x, y, 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, k))).strokePath();
+  }
+
+  /** Enemy attack areas: the full shape is visible and fills up before it can hurt. */
+  private drawHazard(h: Hazard): void {
+    const g = this.gGround;
+    const col = HAZARD_TINT[h.o.style] ?? 0xff4a4a;
+    const k = h.warnP;
+    const live = h.live;
+    const blink = k > 0.75 && Math.floor(this.time * 16) % 2 === 0;
+    const s = h.o.shape;
+    if (s.k === 'circle') {
+      g.fillStyle(col, live ? 0.45 : 0.12).fillEllipse(h.x, h.y, s.r * 2, s.r * 1.5);
+      g.lineStyle(1, blink ? 0xffffff : col, 0.9).strokeEllipse(h.x, h.y, s.r * 2, s.r * 1.5);
+      if (!live) g.fillStyle(col, 0.3).fillEllipse(h.x, h.y, s.r * 2 * k, s.r * 1.5 * k);
+    } else if (s.k === 'line') {
+      const ang = Math.atan2(s.y1 - h.y, s.x1 - h.x);
+      const px = -Math.sin(ang) * (s.w / 2);
+      const py = Math.cos(ang) * (s.w / 2);
+      const pts = (len: number) => {
+        const ex = h.x + (s.x1 - h.x) * len;
+        const ey = h.y + (s.y1 - h.y) * len;
+        return [new Phaser.Math.Vector2(h.x + px, h.y + py), new Phaser.Math.Vector2(ex + px, ey + py), new Phaser.Math.Vector2(ex - px, ey - py), new Phaser.Math.Vector2(h.x - px, h.y - py)];
+      };
+      g.fillStyle(col, live ? 0.55 : 0.12).fillPoints(pts(1), true);
+      if (!live) g.fillStyle(col, 0.3).fillPoints(pts(k), true);
+      g.lineStyle(1, blink ? 0xffffff : col, 0.8).strokePoints(pts(1), true);
+    } else {
+      const r = s.r * (live ? 1 : 1);
+      g.fillStyle(col, live ? 0.45 : 0.12).slice(h.x, h.y, r, s.angle - s.arc / 2, s.angle + s.arc / 2, false).fillPath();
+      if (!live) g.fillStyle(col, 0.3).slice(h.x, h.y, r * k, s.angle - s.arc / 2, s.angle + s.arc / 2, false).fillPath();
+      g.lineStyle(1, blink ? 0xffffff : col, 0.8).slice(h.x, h.y, r, s.angle - s.arc / 2, s.angle + s.arc / 2, false).strokePath();
+    }
   }
 
   /** A ground ring that fills up as a fuse burns: the universal "something lands here" signal. */
@@ -435,6 +695,25 @@ export class WorldRenderer {
         g.fillStyle(0xff4a4a, 0.12).fillEllipse(e.x, e.y, 80, 60);
         g.lineStyle(1, 0xffb0b0, 0.9).strokeEllipse(e.x, e.y, 80, 60);
         g.fillStyle(0xff4a4a, 0.25).fillEllipse(e.x, e.y, 80 * k, 60 * k);
+      } else if (e.tele === 'phase') {
+        // where the moth will reappear: a ring that closes in, with its silhouette
+        const r = 14 - k * 8;
+        g.lineStyle(1, 0xc7a4ff, 0.9).strokeEllipse(e.teleX, e.teleY, r * 2, r * 1.4);
+        g.fillStyle(0xc7a4ff, 0.15 + k * 0.25).fillEllipse(e.teleX, e.teleY, 16, 10);
+        this.gTop.fillStyle(0xe6dcff, 0.3 + k * 0.5).fillRect(e.teleX - 1, e.teleY - 14, 2, 6);
+      } else if (e.tele === 'beam' || e.tele === 'fan') {
+        const ca = Math.cos(e.teleAngle);
+        const sa = Math.sin(e.teleAngle);
+        const ox = e.x;
+        const oy = e.y - 12;
+        if (e.tele === 'beam') {
+          g.lineStyle(1 + Math.floor(k * 3), 0xa98cff, 0.25 + k * 0.6);
+          g.lineBetween(ox, oy, ox + ca * 220, oy + sa * 220);
+        } else {
+          g.fillStyle(0xa98cff, 0.08 + k * 0.18).slice(ox, oy, 120, e.teleAngle - 0.6, e.teleAngle + 0.6, false).fillPath();
+          g.lineStyle(1, 0xc8b4ff, 0.7).slice(ox, oy, 120, e.teleAngle - 0.6, e.teleAngle + 0.6, false).strokePath();
+        }
+        this.gTop.fillStyle(0xffffff, k).fillCircle(ox, oy, 1 + k * 2);
       } else if (e.tele === 'throw') {
         // a little "!" above the thrower
         const y = e.y - 26 - Math.round(k * 2);
@@ -507,7 +786,7 @@ export class WorldRenderer {
 
   private ambient(dt: number): void {
     this.ambientT -= dt;
-    if (this.ambientT > 0) return;
+    if (this.ambientT > 0 || this.transients.length > MAX_TRANSIENTS - 20) return;
     this.ambientT = 0.35;
     const cam = this.scene.cameras.main;
     const v = cam.worldView;
@@ -540,6 +819,14 @@ export class WorldRenderer {
         },
       });
     }
+  }
+
+  private pushTransient(t: Transient): void {
+    if (this.transients.length >= MAX_TRANSIENTS) {
+      t.obj.destroy();
+      return;
+    }
+    this.transients.push(t);
   }
 
   private updateTransients(dt: number): void {
@@ -708,6 +995,63 @@ export class WorldRenderer {
         for (let i = 0; i < 6; i++) this.scene.time.delayedCall(i * 120, () => this.spark(fx.x + (Math.random() - 0.5) * 30, fx.y - 4, 0xa98cff, 8, 110));
         break;
       }
+      case 'rewind':
+        this.ring(fx.x, fx.y - 4, 0xffb3d9, 18, 4, 0.3);
+        this.spark(fx.x, fx.y - 6, 0xffb3d9, 6, 60);
+        break;
+      case 'rewindMark':
+        break;
+      case 'dash': {
+        const steps = 6;
+        for (let i = 0; i < steps; i++) {
+          const k = i / steps;
+          const img = this.scene.add
+            .image(lerp(fx.x0, fx.x1, k), lerp(fx.y0, fx.y1, k) + 2, 'hero', 'right_attack1')
+            .setOrigin(0.5, 1)
+            .setTint(0xffb3d9)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setFlipX(fx.x1 < fx.x0)
+            .setDepth(lerp(fx.y0, fx.y1, k));
+          this.pushTransient({ obj: img, t: 0, life: 0.2 + k * 0.1, step: (o, kk) => (o.obj as Phaser.GameObjects.Image).setAlpha(0.55 * (1 - kk)) });
+        }
+        break;
+      }
+      case 'beam': {
+        const g = this.scene.add.graphics().setDepth(D_TOP - 3).setBlendMode(Phaser.BlendModes.ADD);
+        this.pushTransient({
+          obj: g as unknown as Phaser.GameObjects.Image,
+          t: 0,
+          life: 0.25,
+          step: (o, kk) => {
+            g.clear();
+            g.lineStyle(6 * (1 - kk) + 1, 0xa98cff, 0.9 * (1 - kk)).lineBetween(fx.x0, fx.y0, fx.x1, fx.y1);
+            g.lineStyle(2, 0xffffff, 1 - kk).lineBetween(fx.x0, fx.y0, fx.x1, fx.y1);
+          },
+        });
+        this.spark(fx.x1, fx.y1, 0xa98cff, 8, 90);
+        break;
+      }
+      case 'attune':
+        this.ring(fx.x, fx.y - 20, CATEGORY_TINT[fx.cat] ?? 0xffffff, 4, 34, 0.5);
+        this.flashGlow(fx.x, fx.y - 20, CATEGORY_TINT[fx.cat] ?? 0xffffff, 2.4, 0.5);
+        break;
+      case 'roots':
+        this.puff(fx.x, fx.y, 3);
+        this.spark(fx.x, fx.y - 4, fx.r > 30 ? 0xff9a5a : 0x9a6a3a, Math.min(14, 4 + fx.r / 4), 110);
+        break;
+      case 'fall':
+        for (let i = 0; i < 6; i++) this.scene.time.delayedCall(i * 70, () => this.puff(fx.x + (Math.random() - 0.5) * 20, fx.y + (Math.random() - 0.5) * 40, 2));
+        this.spark(fx.x, fx.y, 0x9a8f80, 16, 80);
+        break;
+      case 'bossIntro':
+        this.onBossIntro(fx.name);
+        this.scene.cameras.main.flash(300, 60, 40, 90);
+        break;
+      case 'upgrade':
+        this.spark(fx.x, fx.y - 8, 0xe8cf7e, 20, 130);
+        this.ring(fx.x, fx.y - 8, 0xe8cf7e, 4, 36, 0.5);
+        this.flashGlow(fx.x, fx.y - 8, 0xe8cf7e, 2.6, 0.5);
+        break;
       case 'shake':
         if (this.shakeEnabled) this.scene.cameras.main.shake(fx.dur * 1000, Math.min(0.02, fx.amount / 480));
         break;

@@ -11,6 +11,7 @@ import { Player } from './Player.ts';
 import type { Pickup, Prop } from './props.ts';
 import { F_SHOT, F_WALK, type TileMap } from './TileMap.ts';
 import type { EchoId } from './echo/types.ts';
+import type { UpgradeId } from './upgrades.ts';
 
 /** Visual/audio events for the presentation layer. Drained every rendered frame. */
 export type Fx =
@@ -60,7 +61,11 @@ export type GameEvent =
   | { t: 'hint'; text: string }
   | { t: 'encounterStart'; id: string }
   | { t: 'encounterClear'; id: string }
-  | { t: 'groveComplete' };
+  | { t: 'groveComplete' }
+  | { t: 'bossPhase'; id: string }
+  | { t: 'bossDefeated'; id: string }
+  | { t: 'upgradeGained'; id: UpgradeId }
+  | { t: 'areaExit'; to: string };
 
 export class World {
   tick = 0;

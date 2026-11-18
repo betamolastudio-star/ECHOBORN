@@ -70,7 +70,8 @@ export abstract class Actor {
     this.px = this.x;
     this.py = this.y;
     this.poseT += DT;
-    if (this.iframes > 0) this.iframes -= DT;
+    // clamp: repeated subtraction of 1/60 leaves tiny positive residues (2e-17) that would block hits
+    if (this.iframes > 0) this.iframes = this.iframes - DT < 1e-6 ? 0 : this.iframes - DT;
     if (this.flash > 0) this.flash -= DT;
     if (this.rootT > 0) this.rootT -= DT;
     if (this.slowT > 0) this.slowT -= DT;

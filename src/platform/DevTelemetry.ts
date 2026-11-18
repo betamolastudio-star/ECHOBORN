@@ -16,7 +16,18 @@ export type Milestone =
   | 'meadowClear'
   | 'hollowClear'
   | 'mirrorTaken'
-  | 'groveComplete';
+  | 'groveComplete'
+  | 'crossingEnter'
+  | 'firstNewEcho'
+  | 'firstAdvancedFusion'
+  | 'codexOpened'
+  | 'rootboundPhase2'
+  | 'rootboundDefeated'
+  | 'anchorPuzzle'
+  | 'recallPuzzle'
+  | 'knightPhase2'
+  | 'knightDefeated'
+  | 'crossingComplete';
 
 interface Session {
   id: string;

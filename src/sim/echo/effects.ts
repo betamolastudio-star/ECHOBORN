@@ -190,8 +190,10 @@ export class Wave extends Effect {
       this.any = true;
     }, this.hitIds);
     if (this.o.reflect) {
+      // bombs and crystal shards both expose reflect(); duck-typed to keep this module free of enemy imports
       for (const e of world.effects) {
-        if (e instanceof EnemyBomb && !e.reflected && Math.hypot(e.x - this.x, e.y - this.y) < r + 4) e.reflect(world);
+        const r2 = e as Effect & { reflect?: (w: World) => void; reflected?: boolean };
+        if (!e.dead && r2.reflect && !r2.reflected && Math.hypot(e.x - this.x, e.y - this.y) < r + 4) r2.reflect(world);
       }
     }
     if (this.t >= this.o.expand) {

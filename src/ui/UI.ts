@@ -1,6 +1,7 @@
 import type { ActionName, Settings } from '../game/save.ts';
 import type { Input } from '../input/Input.ts';
-import { curatedFusions, ECHOES, fusionId, getFusion } from '../sim/echo/data.ts';
+import { allFusions, ECHOES, fusionCost, fusionId, getFusion } from '../sim/echo/data.ts';
+import { UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { glyphUrl } from './glyphs.ts';
 
@@ -14,7 +15,23 @@ export interface HudState {
   cd: number; // 0..1 remaining
   objective: string | null;
   canInteract: boolean;
+  /** False when the equipped pair has never been cast. */
+  discovered: boolean;
+  boss: { name: string; hp: number; max: number; phase: number } | null;
 }
+
+export interface CodexOpts {
+  owned: Set<EchoId>;
+  slots: [EchoId | null, EchoId | null];
+  discovered: Set<string>;
+  /** Star Chart upgrade: names of untried fusions are visible. */
+  revealNames: boolean;
+  upgrades: readonly UpgradeId[];
+  setSlots: (s: [EchoId | null, EchoId | null]) => void;
+}
+
+const ROLE_LABEL: Record<string, string> = { damage: 'Damage', control: 'Control', mobility: 'Mobility', defense: 'Defense', utility: 'Utility' };
+const CATEGORY_LABEL: Record<string, string> = { flame: 'Flame', force: 'Force', space: 'Space', time: 'Time' };
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const el = document.createElement(tag);
@@ -63,6 +80,12 @@ export class UI {
   private fadeEl: HTMLElement;
   private debugEl: HTMLElement | null = null;
   private interactBtn: HTMLElement | null = null;
+  private bossEl: HTMLElement;
+  private bossFill: HTMLElement;
+  private bossName: HTMLElement;
+  private toastEl: HTMLElement;
+  private toastTimer = 0;
+  private bannerEl: HTMLElement;
   private last: Partial<Record<string, string | number | boolean>> = {};
   private modalLayer: HTMLElement;
   private modalOpen: HTMLElement | null = null;
@@ -114,7 +137,15 @@ export class UI {
     this.hintEl.setAttribute('role', 'status');
     this.fadeEl = h('div', 'fade');
     this.modalLayer = h('div');
-    root.append(vitals, this.objective, corner, this.resonator, this.hintEl, this.fadeEl, this.modalLayer);
+    // boss health
+    this.bossEl = h('div', 'bossbar', '<div class="boss-name"></div><div class="boss-track"><i></i><b></b></div>');
+    this.bossName = this.bossEl.querySelector('.boss-name')!;
+    this.bossFill = this.bossEl.querySelector('i')!;
+    // discovery toast and area banner
+    this.toastEl = h('div', 'toast panel');
+    this.toastEl.setAttribute('role', 'status');
+    this.bannerEl = h('div', 'banner');
+    root.append(vitals, this.objective, this.bossEl, corner, this.resonator, this.toastEl, this.hintEl, this.bannerEl, this.fadeEl, this.modalLayer);
   }
 
   // ------------------------------------------------------------------ HUD
@@ -164,15 +195,16 @@ export class UI {
       this.objective.classList.add('fresh');
       L.obj = objText;
     }
-    const key = `${s.slots[0]}|${s.slots[1]}`;
+    const key = `${s.slots[0]}|${s.slots[1]}|${s.discovered}`;
     if (L.slots !== key) {
       this.setSocket(this.sockA, s.slots[0]);
       this.setSocket(this.sockB, s.slots[1]);
       const [a, b] = s.slots;
       this.lens.style.setProperty('--ca', a ? ECHOES[a].color : '#444');
       this.lens.style.setProperty('--cb', b ? ECHOES[b].color : a ? ECHOES[a].color : '#444');
-      const name = a && b ? getFusion(a, b).name : a ? ECHOES[a].name : 'No echo';
+      const name = a && b ? (s.discovered ? getFusion(a, b).name : 'Untried fusion') : a ? ECHOES[a].name : 'No echo';
       this.fusionName.innerHTML = `<span>${esc(name)}</span>${a ? `<span class="cost">${s.cost}</span>` : ''}`;
+      this.fusionName.classList.toggle('untried', !s.discovered);
       this.swapHint.innerHTML = a && b ? `<span class="chip">${esc(this.input.labelFor('swap'))}</span> swap order` : '';
       this.resonator.style.visibility = a ? 'visible' : 'hidden';
       L.slots = key;
@@ -186,6 +218,16 @@ export class UI {
     if (L.cd !== cd) {
       this.cdEl.style.setProperty('--cd', `${cd}%`);
       L.cd = cd;
+    }
+    const bossKey = s.boss ? `${s.boss.name}|${Math.ceil(s.boss.hp)}|${s.boss.phase}` : '';
+    if (L.boss !== bossKey) {
+      this.bossEl.classList.toggle('show', !!s.boss);
+      if (s.boss) {
+        this.bossName.textContent = s.boss.name;
+        this.bossFill.style.width = `${Math.max(0, (s.boss.hp / s.boss.max) * 100)}%`;
+        this.bossEl.classList.toggle('phase2', s.boss.phase > 1);
+      }
+      L.boss = bossKey;
     }
     if (this.interactBtn && L.interact !== s.canInteract) {
       this.interactBtn.classList.toggle('show', s.canInteract);
@@ -229,6 +271,41 @@ export class UI {
     this.hintEl.classList.add('show');
     clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => this.hintEl.classList.remove('show'), ms);
+  }
+
+  /** Discreet discovery notice: never takes control away from the player. */
+  discovery(a: EchoId, b: EchoId, found: number, total: number): void {
+    const f = getFusion(a, b);
+    this.toastEl.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(a)}"><img class="glyph" alt="" src="${glyphUrl(b)}"><span><b>${esc(f.name)}</b><small>New fusion, ${found} of ${total}</small></span>`;
+    this.toastEl.classList.remove('show');
+    void this.toastEl.offsetWidth;
+    this.toastEl.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 3200);
+  }
+
+  /** Area name when entering a new region. */
+  banner(name: string): void {
+    this.bannerEl.textContent = name;
+    this.bannerEl.classList.remove('show');
+    void this.bannerEl.offsetWidth;
+    this.bannerEl.classList.add('show');
+  }
+
+  upgradeCard(id: UpgradeId): Promise<void> {
+    const u = UPGRADES[id];
+    return new Promise((resolve) => {
+      const card = h('div', 'panel card');
+      card.innerHTML = `<div class="rarity mythic">Permanent upgrade</div><h2>${esc(u.name)}</h2><p>${esc(u.text)}</p><div class="actions"><button class="btn">Keep it</button></div>`;
+      const t0 = performance.now();
+      const done = () => {
+        if (performance.now() - t0 < 350) return;
+        close();
+        resolve();
+      };
+      const close = this.open(card, (e) => this.confirmKeys(e) && done());
+      card.querySelector('button')!.addEventListener('click', done);
+    });
   }
 
   clearHint(): void {
@@ -365,18 +442,19 @@ export class UI {
     });
   }
 
-  codex(owned: Set<EchoId>, slots: [EchoId | null, EchoId | null], discovered: Set<string>, setSlots: (s: [EchoId | null, EchoId | null]) => void): void {
+  codex(o: CodexOpts): void {
     let sel: 0 | 1 = 0;
-    const cur: [EchoId | null, EchoId | null] = [slots[0], slots[1]];
+    const cur: [EchoId | null, EchoId | null] = [o.slots[0], o.slots[1]];
+    let focus: EchoId | null = cur[0];
     const wrap = h('div', 'panel codex');
     const render = () => {
-      const left = h('div');
-      left.innerHTML = '<h3>Resonator</h3>';
+      // ---------- left: the Resonator and the eight echoes
+      const left = h('div', 'codex-left');
       const lo = h('div', 'loadout');
       ([0, 1] as const).forEach((i) => {
         const b = h('button', `socket-btn${sel === i ? ' sel' : ''}`);
         const id = cur[i];
-        b.innerHTML = `${id ? `<img class="glyph" alt="" src="${glyphUrl(id)}">` : ''}<span>${i === 0 ? 'First' : 'Second'}: ${id ? esc(ECHOES[id].name) : 'empty'}</span>`;
+        b.innerHTML = `${id ? `<img class="glyph" alt="" src="${glyphUrl(id)}">` : ''}<span>${i === 0 ? 'First' : 'Second'}<br><small>${id ? esc(ECHOES[id].name) : 'empty'}</small></span>`;
         b.setAttribute('aria-pressed', String(sel === i));
         b.addEventListener('click', () => {
           sel = i;
@@ -385,44 +463,89 @@ export class UI {
         lo.append(b);
       });
       left.append(lo);
-      const fusionNow = cur[0] && cur[1] ? getFusion(cur[0], cur[1]) : null;
-      const now = h('p');
-      now.style.cssText = 'margin:0 0 .6em;color:var(--mist-dim);font-size:.9em';
-      now.textContent = fusionNow ? `${fusionNow.name}: ${fusionNow.text}` : 'Choose a socket, then pick an echo for it.';
-      left.append(now);
-      const list = h('div', 'echo-list');
+      const grid = h('div', 'echo-grid');
       for (const id of ALL_ECHOES) {
-        const have = owned.has(id);
-        const b = h('button', `echo-item${have ? '' : ' locked'}`);
-        b.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(id, !have)}"><span>${have ? `${esc(ECHOES[id].name)}<br><small style="color:var(--mist-dim)">${esc(ECHOES[id].carrierText)}</small>` : 'Unknown echo'}</span><span class="tag">${cur[0] === id ? 'first' : cur[1] === id ? 'second' : ''}</span>`;
+        const have = o.owned.has(id);
+        const b = h('button', `echo-tile${have ? '' : ' locked'}${focus === id ? ' focus' : ''}`);
+        b.style.setProperty('--c', ECHOES[id].color);
+        b.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(id, !have)}"><span>${have ? esc(ECHOES[id].name) : '?'}</span>${cur[0] === id ? '<em>1</em>' : cur[1] === id ? '<em>2</em>' : ''}`;
+        b.setAttribute('aria-label', have ? `${ECHOES[id].name}: put in ${sel === 0 ? 'first' : 'second'} socket` : 'Unknown echo');
         if (have) {
           b.addEventListener('click', () => {
             const other = sel === 0 ? 1 : 0;
             if (cur[other] === id) cur[other] = cur[sel];
             cur[sel] = id;
-            setSlots([cur[0], cur[1]]);
+            focus = id;
+            o.setSlots([cur[0], cur[1]]);
             render();
           });
         } else b.disabled = true;
-        list.append(b);
+        grid.append(b);
       }
-      left.append(list);
-      const right = h('div');
-      const known = curatedFusions().filter((f) => discovered.has(fusionId(f.carrier, f.infusion))).length;
-      right.innerHTML = `<h3>Fusions ${known}/${curatedFusions().length}</h3>`;
-      const grid = h('div', 'fusion-grid');
-      for (const f of curatedFusions()) {
-        const d = discovered.has(fusionId(f.carrier, f.infusion));
-        const cell = h('div', `fusion-cell${d ? '' : ' unknown'}`);
-        cell.innerHTML = `<div class="pair"><img alt="" src="${glyphUrl(f.carrier, !owned.has(f.carrier))}"><img alt="" src="${glyphUrl(f.infusion, !owned.has(f.infusion))}"><span>&nbsp;${d ? esc(f.name) : 'Undiscovered'}</span></div>${d ? `<div class="txt">${esc(f.text)}</div>` : ''}`;
-        grid.append(cell);
+      left.append(grid);
+      if (focus) {
+        const e = ECHOES[focus];
+        const d = h('dl', 'role');
+        d.innerHTML = `<dt>First</dt><dd>${esc(e.carrierText)}</dd><dt>Second</dt><dd>${esc(e.infusionText)}</dd><dt>World</dt><dd>${esc(e.worldText)}</dd><dt>Family</dt><dd>${CATEGORY_LABEL[e.category]}, ${e.cost} resonance, ${e.cooldown}s</dd>`;
+        left.append(d);
       }
-      right.append(grid);
+      if (o.upgrades.length) {
+        const up = h('div', 'upgrades');
+        up.innerHTML = o.upgrades.map((u) => `<span title="${esc(UPGRADES[u].text)}">${esc(UPGRADES[u].name)}</span>`).join('');
+        left.append(up);
+      }
+
+      // ---------- right: the 8x8 fusion matrix
+      const right = h('div', 'codex-right');
+      const found = allFusions().filter((f) => o.discovered.has(fusionId(f.carrier, f.infusion))).length;
+      right.innerHTML = `<h3>Fusions <span class="count">${found} of ${allFusions().length}</span></h3><p class="matrix-help">Rows are the first echo, columns the second. Tap a pair to equip it.</p>`;
+      const m = h('div', 'matrix');
+      m.append(h('span', 'mh'));
+      for (const c of ALL_ECHOES) m.append(h('span', 'mh', `<img alt="${ECHOES[c].name}" src="${glyphUrl(c, !o.owned.has(c))}">`));
+      for (const r of ALL_ECHOES) {
+        m.append(h('span', 'mh', `<img alt="${ECHOES[r].name}" src="${glyphUrl(r, !o.owned.has(r))}">`));
+        for (const c of ALL_ECHOES) {
+          if (r === c) {
+            m.append(h('span', 'cell self'));
+            continue;
+          }
+          const id = fusionId(r, c);
+          const known = o.discovered.has(id);
+          const usable = o.owned.has(r) && o.owned.has(c);
+          const on = cur[0] === r && cur[1] === c;
+          const cell = h('button', `cell${known ? ' known' : usable ? ' untried' : ' locked'}${on ? ' on' : ''}`);
+          cell.style.setProperty('--ca', ECHOES[r].color);
+          cell.style.setProperty('--cb', ECHOES[c].color);
+          cell.setAttribute('aria-label', `${ECHOES[r].name} then ${ECHOES[c].name}: ${known || o.revealNames ? getFusion(r, c).name : 'untried'}`);
+          if (!known && usable) cell.textContent = '?';
+          if (usable) {
+            cell.addEventListener('click', () => {
+              cur[0] = r;
+              cur[1] = c;
+              focus = r;
+              o.setSlots([r, c]);
+              render();
+            });
+          } else cell.disabled = true;
+          m.append(cell);
+        }
+      }
+      right.append(m);
+      // detail of the equipped pair
+      const det = h('div', 'fusion-detail');
+      const [ca, cb] = cur;
+      if (ca && cb) {
+        const f = getFusion(ca, cb);
+        const known = o.discovered.has(fusionId(ca, cb));
+        const name = known || o.revealNames ? f.name : 'Untried fusion';
+        det.innerHTML = `<div class="pair"><img class="glyph" alt="" src="${glyphUrl(ca)}"><img class="glyph" alt="" src="${glyphUrl(cb)}"><b>${esc(name)}</b>${known ? `<span class="tag">${ROLE_LABEL[f.role]}</span>` : ''}</div><p>${known ? esc(f.text) : 'Cast it once to learn what it does.'}</p><small>${fusionCost(ca, cb, 0.5)} resonance, ${ECHOES[ca].cooldown}s cooldown</small>`;
+      } else det.innerHTML = '<p>Equip two echoes to forge a fusion.</p>';
+      right.append(det);
       const close = h('div', 'actions');
       close.style.gridColumn = '1 / -1';
-      const cb = h('button', 'btn', 'Close');
-      cb.addEventListener('click', () => this.closeModal());
-      close.append(cb);
+      const cbtn = h('button', 'btn', 'Close');
+      cbtn.addEventListener('click', () => this.closeModal());
+      close.append(cbtn);
       wrap.replaceChildren(left, right, close);
     };
     render();
@@ -504,19 +627,19 @@ export class UI {
     this.open(card);
   }
 
-  complete(stats: { time: number; kills: number; deaths: number; fusions: number; totalFusions: number }): Promise<void> {
+  complete(stats: { title: string; area: string; time: number; kills: number; deaths: number; fusions: number; totalFusions: number }): Promise<void> {
     return new Promise((resolve) => {
       const m = Math.floor(stats.time / 60);
       const s = Math.floor(stats.time % 60);
       const card = h('div', 'panel card');
-      card.innerHTML = `<div class="rarity mythic">Whispering Grove</div><h2>The grove is quiet again</h2>
+      card.innerHTML = `<div class="rarity mythic">${esc(stats.area)}</div><h2>${esc(stats.title)}</h2>
         <dl class="role">
           <dt>Time</dt><dd>${m}m ${String(s).padStart(2, '0')}s</dd>
           <dt>Fusions</dt><dd>${stats.fusions} of ${stats.totalFusions} discovered</dd>
           <dt>Defeated</dt><dd>${stats.kills} creatures</dd>
           <dt>Falls</dt><dd>${stats.deaths}</dd>
         </dl>
-        <p>The road north leads to the Shattered Crossing, which opens in the next build. Until then, the grove is yours: every fusion you have not found yet is still out there.</p>
+        <p>The Spire beyond the Knight opens with the next expedition. Until then, both regions are yours: every fusion you have not cast yet is still out there, and the Codex shows where.</p>
         <div class="actions"><button class="btn">Keep exploring</button></div>`;
       const close = this.open(card, (e) => this.confirmKeys(e) && done());
       const done = () => {

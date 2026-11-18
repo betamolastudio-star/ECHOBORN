@@ -10,11 +10,12 @@ const isGrassy = (ch: string) => ch === '.' || ch === ',' || ch === '"' || ch ==
  * Paints the whole ground layer once. Edges between materials are jittered with
  * noise so paths and shores look organic instead of tiled.
  */
-export function paintGround(map: TileMap): HTMLCanvasElement {
+export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new Set()): HTMLCanvasElement {
   const W = map.pixelW;
   const H = map.pixelH;
   const pc = new PC(W, H);
-  const at = (x: number, y: number) => map.charAt(Math.floor(x / TILE), Math.floor(y / TILE));
+  const tileAt = (tx: number, ty: number) => (dynamicVoid.has(`${tx},${ty}`) ? 'v' : map.charAt(tx, ty));
+  const at = (x: number, y: number) => tileAt(Math.floor(x / TILE), Math.floor(y / TILE));
 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -23,8 +24,10 @@ export function paintGround(map: TileMap): HTMLCanvasElement {
       const raw = at(x, y);
       let ch = at(x + jx, y + jy);
       // only soft materials blend; hard ones keep their tile edges
-      if (raw === '~' || raw === 'x' || raw === 'r' || raw === 'F') ch = raw;
-      if ((ch === '~' || ch === 'x' || ch === 'r') && raw !== ch) ch = raw;
+      const stoneish = (c: string) => c === 'q' || c === ';' || c === 'W' || c === 'C';
+      if (raw === '~' || raw === 'x' || raw === 'r' || raw === 'F' || raw === 'v' || raw === 'k') ch = raw;
+      else if (stoneish(raw)) ch = stoneish(ch) ? ch : raw;
+      if ((ch === '~' || ch === 'x' || ch === 'r' || ch === 'v' || ch === 'k') && raw !== ch) ch = raw;
       const n = fbm(x * 0.07, y * 0.07, 5);
       const h = hash2(x, y, 9);
       let c: Col;
@@ -45,6 +48,20 @@ export function paintGround(map: TileMap): HTMLCanvasElement {
         if (lx === 0 || ly === 0) c = PAL.stoneDeep;
         else if (lx === 1 || ly === 1) c = mix(c, PAL.white, 0.12);
         if ((lx === 0 || ly === 0) && hash2(x, y, 2) < 0.3) c = PAL.moss;
+      } else if (ch === 'v') {
+        c = voidColor(x, y, H);
+      } else if (ch === 'k') {
+        c = bridgeColor(x, y, h);
+      } else if (ch === 'q' || ch === 'W' || ch === 'C' || ch === ';') {
+        c = flagColor(x, y, h);
+        // fracture-touched grass creeping over the stones: thick on ';' tiles, sparse in mortar elsewhere
+        const g = fbm(x * 0.08, y * 0.08, 41);
+        const lim = ch === ';' ? 0.4 : 0.72;
+        if (g > lim) {
+          c = g > lim + 0.18 ? 0x5f9a86 : g > lim + 0.08 ? 0x4c8476 : 0x3d6a64;
+          if (h < 0.05) c = 0xb8a4ff; // violet tips
+          else if (h < 0.09) c = 0x2f5452;
+        } else if (g > lim - 0.04 && (x + y) % 2 === 0) c = 0x3d6a64;
       } else if (ch === '~') {
         c = PAL.water;
       } else if (ch === 'x') {
@@ -73,6 +90,7 @@ export function paintGround(map: TileMap): HTMLCanvasElement {
       const ch = map.charAt(tx, ty);
       const x0 = tx * TILE;
       const y0 = ty * TILE;
+      if (tileAt(tx, ty) === 'v') paintVoidEdge(pc, tileAt, tx, ty);
       if (ch === 'x') paintGapTile(pc, map, tx, ty);
       else if (ch === '"') {
         const k = 2 + Math.floor(hash2(tx, ty, 1) * 3);
@@ -89,8 +107,8 @@ export function paintGround(map: TileMap): HTMLCanvasElement {
         }
       }
       // shadows cast by forest, rocks and trunks (light from the upper left)
-      if (ch !== 'F' && ch !== '~' && ch !== 'x') {
-        const casts = (c: string) => c === 'F' || c === '#' || c === 'R';
+      if (ch !== 'F' && ch !== '~' && ch !== 'x' && tileAt(tx, ty) !== 'v') {
+        const casts = (c: string) => c === 'F' || c === '#' || c === 'R' || c === 'W' || c === 'C';
         if (casts(map.charAt(tx, ty - 1))) shadeRect(pc, x0, y0, TILE, 5);
         if (casts(map.charAt(tx - 1, ty))) shadeRect(pc, x0, y0, 4, TILE);
         if (ch === 'T') {
@@ -101,6 +119,70 @@ export function paintGround(map: TileMap): HTMLCanvasElement {
   }
   paintWater(pc, map);
   return pc.toCanvas();
+}
+
+/** The abyss: deep indigo, darker toward the bottom of the map, with nebulae and stars. */
+function voidColor(x: number, y: number, H: number): Col {
+  const depth = y / H;
+  let c = mix(0x1c1638, 0x0c0a1c, depth * 0.6);
+  const neb = fbm(x * 0.012, y * 0.02, 77);
+  if (neb > 0.58) c = mix(c, 0x3b2670, (neb - 0.58) * 2.2);
+  const neb2 = fbm(x * 0.02 + 40, y * 0.015, 91);
+  if (neb2 > 0.66) c = mix(c, 0x1f4a5a, (neb2 - 0.66) * 2);
+  const s = hash2(x, y, 55);
+  if (s < 0.0025) c = 0xe6dcff;
+  else if (s < 0.006) c = 0x8a7ad0;
+  return c;
+}
+
+function flagColor(x: number, y: number, h: number): Col {
+  const off = (Math.floor(y / 10) % 2) * 5;
+  const sx = Math.floor((x + off) / 10);
+  const sy = Math.floor(y / 10);
+  const lx = (x + off) % 10;
+  const ly = y % 10;
+  const v = hash2(sx, sy, 8);
+  let c: Col = v < 0.3 ? 0x6f7890 : v < 0.75 ? 0x838ca4 : 0x98a0b6;
+  if (lx === 0 || ly === 0) c = 0x4e5468;
+  else if (lx === 1 || ly === 1) c = mix(c, 0xffffff, 0.1);
+  if (h < 0.02) c = 0x5a6078;
+  // crystal veins through the stone
+  if (fbm(x * 0.09, y * 0.09, 17) > 0.74 && (lx === 0 || ly === 0)) c = 0x7a52d6;
+  return c;
+}
+
+function bridgeColor(x: number, y: number, h: number): Col {
+  const ly = y % 8;
+  const lx = (x + (Math.floor(y / 8) % 2) * 6) % 12;
+  let c: Col = hash2(Math.floor((x + (Math.floor(y / 8) % 2) * 6) / 12), Math.floor(y / 8), 3) < 0.5 ? 0x9a8f80 : 0xa89d8c;
+  if (ly === 0 || lx === 0) c = 0x6a6258;
+  if (h < 0.04) c = 0x7a7064;
+  return c;
+}
+
+/** A void tile directly below ground shows the cliff face dropping away (2.5D depth). */
+function paintVoidEdge(pc: PC, tileAt: (tx: number, ty: number) => string, tx: number, ty: number): void {
+  const above = tileAt(tx, ty - 1);
+  if (above === 'v' || above === 'x' || above === 'F') return;
+  const x0 = tx * TILE;
+  const y0 = ty * TILE;
+  const bridge = above === 'k';
+  const depth = bridge ? 5 : 11;
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const jag = Math.floor(hash2(x0 + x, 1, 4) * 3);
+      if (y > depth + jag) {
+        // fade into the void
+        if (y < depth + jag + 3 && (x + y) % 2 === 0) pc.px(x0 + x, y0 + y, 0x241b3c);
+        continue;
+      }
+      let c: Col = bridge ? 0x6a6258 : y < 2 ? 0x8a8278 : 0x5c5560;
+      if (!bridge && (y + Math.floor(hash2(x0 + x, 0, 2) * 2)) % 4 === 0) c = 0x463f4c; // strata
+      if (!bridge && hash2(x0 + x, y0 + y, 6) < 0.05) c = 0x7a52d6;
+      if (y > depth + jag - 2) c = mix(c, 0x241b3c, 0.5);
+      pc.px(x0 + x, y0 + y, c);
+    }
+  }
 }
 
 function shadeRect(pc: PC, x: number, y: number, w: number, h: number): void {
@@ -207,7 +289,7 @@ export function paintRowStrip(map: TileMap, ty: number): HTMLCanvasElement | nul
   let any = false;
   for (let tx = 0; tx < map.w; tx++) {
     const c = map.charAt(tx, ty);
-    if (c === 'F' || c === '#' || c === 'R') any = true;
+    if (c === 'F' || c === '#' || c === 'R' || c === 'W' || c === 'C') any = true;
   }
   if (!any) return null;
   const pc = new PC(map.pixelW, TILE + STRIP_OVER);
@@ -218,6 +300,8 @@ export function paintRowStrip(map: TileMap, ty: number): HTMLCanvasElement | nul
     if (c === 'F') paintCanopyChunk(pc, map, tx, ty, x0, oy);
     else if (c === '#') paintRock(pc, tx, ty, x0, oy);
     else if (c === 'R') paintPillar(pc, tx, ty, x0, oy);
+    else if (c === 'W') paintRuinWall(pc, map, tx, ty, x0, oy);
+    else if (c === 'C') paintCrystal(pc, tx, ty, x0, oy);
   }
   return pc.toCanvas();
 }
@@ -314,6 +398,54 @@ function paintPillar(pc: PC, tx: number, ty: number, x0: number, oy: number): vo
   if (broken) {
     pc.rect(x0 + 9, top + 4, 4, 2, PAL.stoneDeep);
   }
+}
+
+/** Ruined masonry: square blocks, broken top, moss and crystal growth. */
+function paintRuinWall(pc: PC, map: TileMap, tx: number, ty: number, x0: number, oy: number): void {
+  const joinL = map.charAt(tx - 1, ty) === 'W';
+  const joinR = map.charAt(tx + 1, ty) === 'W';
+  const h = 14 + Math.floor(hash2(tx, ty, 3) * 8);
+  const top = oy + TILE - h - 6;
+  for (let y = top; y < oy + TILE; y++) {
+    for (let x = joinL ? 0 : 1; x < (joinR ? TILE : TILE - 1); x++) {
+      const broken = y < top + 3 && hash2(x0 + x, ty, 9) < 0.5;
+      if (broken) continue;
+      const row = Math.floor((y - top) / 5);
+      const bx = (x + (row % 2) * 4) % 8;
+      let c: Col = hash2(Math.floor((x0 + x + (row % 2) * 4) / 8), row + ty * 10, 2) < 0.5 ? 0x8a8798 : 0x9b98aa;
+      if (bx === 0 || (y - top) % 5 === 0) c = 0x5c5a6c;
+      if (y > oy + TILE - 7) c = mix(c, 0x3e3c4c, 0.5); // front face in shade
+      if (y < top + 5) c = mix(c, 0xffffff, 0.12); // lit top
+      if (hash2(x0 + x, y, 12) < 0.05) c = PAL.moss;
+      pc.px(x0 + x, y, c);
+    }
+  }
+  if (hash2(tx, ty, 7) < 0.5) {
+    pc.rect(x0 + 6, top - 4, 2, 5, 0xa98cff);
+    pc.px(x0 + 6, top - 5, 0xe6dcff);
+  }
+}
+
+/** A tall crystal cluster that glows from within. */
+function paintCrystal(pc: PC, tx: number, ty: number, x0: number, oy: number): void {
+  const base = oy + TILE - 2;
+  const spikes = 3 + Math.floor(hash2(tx, ty, 4) * 2);
+  for (let i = 0; i < spikes; i++) {
+    const cx = x0 + 3 + Math.floor(hash2(tx, ty, 10 + i) * 10);
+    const h = 10 + Math.floor(hash2(tx, ty, 20 + i) * 14);
+    const lean = (hash2(tx, ty, 30 + i) - 0.5) * 0.6;
+    const teal = hash2(tx, ty, 40 + i) < 0.35;
+    for (let k = 0; k < h; k++) {
+      const w = Math.max(1, Math.round(2.5 * (1 - k / h)));
+      const x = Math.round(cx + lean * k);
+      for (let d = -w; d <= w; d++) {
+        let c: Col = d < 0 ? (teal ? 0x9ff5e6 : 0xc8b4ff) : teal ? 0x3fa89c : 0x7a52d6;
+        if (d === w) c = teal ? 0x25877f : 0x3b2670;
+        pc.px(x + d, base - k, c);
+      }
+    }
+  }
+  pc.rect(x0 + 2, base, 12, 2, 0x463f4c);
 }
 
 // ------------------------------------------------------------- standalone sprites

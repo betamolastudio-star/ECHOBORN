@@ -2,6 +2,7 @@ import { DT, TILE } from '../config/balance.ts';
 import { newId, type Hit } from './Actor.ts';
 import { ECHOES } from './echo/data.ts';
 import type { EchoId } from './echo/types.ts';
+import type { UpgradeId } from './upgrades.ts';
 import type { World } from './World.ts';
 
 export abstract class Prop {
@@ -81,6 +82,23 @@ export class Boulder extends Prop {
   moving = false;
   /** Once it rests on a solved plate it stays there. */
   locked = false;
+  private prevX: number | null = null;
+  private prevY: number | null = null;
+
+  /** Recall hook: slides back to where it was before the last push (never off a solved plate). */
+  onRecall(world: World): boolean {
+    if (this.moving || this.locked || this.prevX === null || this.prevY === null) return false;
+    this.solid = false;
+    const free = world.isFree(this.prevX, this.prevY, this.hw) && this.clearOfActors(world, this.prevX, this.prevY);
+    this.solid = true;
+    if (!free) return false;
+    this.targetX = this.prevX;
+    this.targetY = this.prevY;
+    this.prevX = this.prevY = null;
+    this.moving = true;
+    world.sfx('rewind', this.x, this.y);
+    return true;
+  }
   private readonly homeX: number;
   private readonly homeY: number;
   constructor(x: number, y: number) {
@@ -141,6 +159,8 @@ export class Boulder extends Prop {
     }
     this.solid = true;
     if (tiles === 0) return;
+    this.prevX = this.x;
+    this.prevY = this.y;
     this.targetX = cx;
     this.targetY = cy;
     this.moving = true;
@@ -330,15 +350,17 @@ export class Pickup {
   readonly id = newId();
   x: number;
   y: number;
-  readonly type: 'echo' | 'mote';
+  readonly type: 'echo' | 'mote' | 'upgrade';
   readonly echo: EchoId | null;
+  readonly upgrade: UpgradeId | null;
   taken = false;
   t = 0;
-  constructor(x: number, y: number, type: 'echo' | 'mote', echo: EchoId | null) {
+  constructor(x: number, y: number, type: 'echo' | 'mote' | 'upgrade', echo: EchoId | null, upgrade: UpgradeId | null = null) {
     this.x = x;
     this.y = y;
     this.type = type;
     this.echo = echo;
+    this.upgrade = upgrade;
   }
   update(world: World): void {
     this.t += DT;
@@ -357,6 +379,13 @@ export class Pickup {
         p.heal(1);
         world.fx.push({ t: 'heal', x: p.x, y: p.y });
         world.sfx('mote');
+        return;
+      }
+      if (this.type === 'upgrade') {
+        p.grantUpgrade(this.upgrade!);
+        world.fx.push({ t: 'upgrade', x: this.x, y: this.y });
+        world.events.push({ t: 'upgradeGained', id: this.upgrade! });
+        world.sfx('upgrade');
         return;
       }
       const id = this.echo!;

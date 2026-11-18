@@ -273,7 +273,7 @@ test('a cleared encounter whose Echo was never picked up offers it again on load
 test('checkpoint lanterns sit within reach of the main path', () => {
   const map = new TileMap(buildGroveRows());
   const lanterns = map.markers.filter((m) => m.ch === 'L');
-  assert.equal(lanterns.length, 3);
+  assert.equal(lanterns.length, 4);
   // each lantern must have a walkable path/floor tile within reach
   for (const l of lanterns) {
     let ok = false;

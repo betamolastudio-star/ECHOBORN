@@ -1,28 +1,46 @@
 import Phaser from 'phaser';
 import { DT, TILE } from '../config/balance.ts';
 import { lerp } from '../core/math.ts';
+import type { SavedArea } from '../game/save.ts';
 import { services, type Services } from '../game/services.ts';
 import { WorldRenderer } from '../render/WorldRenderer.ts';
-import { curatedFusions, ECHOES, fusionId, getFusion } from '../sim/echo/data.ts';
+import { allFusions, ECHOES, fusionId, getFusion } from '../sim/echo/data.ts';
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
+import { UPGRADES } from '../sim/upgrades.ts';
 import type { GameEvent } from '../sim/World.ts';
-import { createGrove, type Grove } from '../world/grove.ts';
+import type { Area, AreaId } from '../world/area.ts';
+import { createCrossing } from '../world/crossing.ts';
+import { createGrove } from '../world/grove.ts';
 
 const STEP_MS = DT * 1000;
+const NEW_ECHOES: readonly EchoId[] = ['thorn', 'anchor', 'orbit', 'recall'];
+
+export interface SceneData {
+  area?: AreaId;
+  /** Area the player walked in from (decides the arrival point). */
+  from?: AreaId | null;
+}
+
+let visibilityHooked = false;
+
+export function createArea(id: AreaId, s: Services, from: AreaId | null): Area {
+  return id === 'crossing' ? createCrossing(s.save, from === 'grove' ? 'grove' : null) : createGrove(s.save, from === 'crossing' ? 'crossing' : null);
+}
 
 /**
  * Hosts one area. Runs the simulation at a fixed 60 ticks/s (identical on 60, 144 or
  * 165 Hz displays), renders with interpolation, and turns simulation events into
- * UI, audio, saves and telemetry.
+ * UI, audio, saves and telemetry. Moving to another area restarts the scene.
  */
 export class GameScene extends Phaser.Scene {
   private s!: Services;
-  private grove!: Grove;
+  private area!: Area;
   private view!: WorldRenderer;
   private acc = 0;
   private menuOpen = false;
   private hidden = false;
   private dying = false;
+  private leaving = false;
   /** Serialises reveal cards so they never overlap. */
   private beats: Promise<void> = Promise.resolve();
   private beatsPending = 0;
@@ -39,23 +57,44 @@ export class GameScene extends Phaser.Scene {
     super('game');
   }
 
-  create(): void {
+  /** Phaser reuses the scene instance on restart: every per-run field is reset here. */
+  private resetFields(): void {
+    this.acc = 0;
+    this.menuOpen = false;
+    this.dying = false;
+    this.leaving = false;
+    this.beats = Promise.resolve();
+    this.beatsPending = 0;
+    this.hintsShown = new Set();
+    this.introT = -1;
+    this.moved = false;
+    this.lastHintAt = -99;
+    this.saveTimer = 0;
+    this.lastObjective = '';
+  }
+
+  create(data: SceneData = {}): void {
+    this.resetFields();
     this.s = services();
     const { save, input, ui, audio, cg, tele, params, debug } = this.s;
-    this.grove = createGrove(save);
-    const world = this.grove.world;
+    const qa = debug ? (params.get('area') as AreaId | null) : null;
+    const areaId: AreaId = data.area ?? (qa === 'crossing' || qa === 'grove' ? qa : save.area);
+    save.area = areaId;
+    this.area = createArea(areaId, this.s, data.from ?? null);
+    const world = this.area.world;
 
     if (debug) {
-      // QA shortcuts: ?debug=1&echoes=ember,blink&at=40,20
+      // QA shortcuts: ?debug=1&echoes=ember,blink&at=40,20&area=crossing
       const ids = (params.get('echoes') ?? '').split(',').filter((x): x is EchoId => (ALL_ECHOES as readonly string[]).includes(x));
       for (const id of ids) world.player.grantEcho(id);
       const at = params.get('at')?.split(',').map(Number);
-      if (at && at.length === 2) world.player.respawn(at[0] * TILE + 8, at[1] * TILE + 8, world);
-      (window as unknown as { __echoborn: unknown }).__echoborn = { scene: this, world, grove: this.grove, save };
+      if (at && at.length === 2 && !data.from) world.player.respawn(at[0] * TILE + 8, at[1] * TILE + 8, world);
+      (window as unknown as { __echoborn: unknown }).__echoborn = { scene: this, world, area: this.area, save, grove: this.area };
     }
 
-    this.view = new WorldRenderer(this, world, audio);
+    this.view = new WorldRenderer(this, world, audio, areaId);
     this.view.shakeEnabled = save.settings.shake;
+    this.view.onBossIntro = (name) => ui.banner(name);
     const cam = this.cameras.main;
     cam.setBounds(0, 0, world.map.pixelW, world.map.pixelH);
     cam.setRoundPixels(true);
@@ -84,32 +123,40 @@ export class GameScene extends Phaser.Scene {
       if (!open) this.menuOpen = false;
       this.syncGameplayState();
     };
-    document.addEventListener('visibilitychange', () => {
-      this.hidden = document.hidden;
-      audio.setPaused(this.hidden);
-      // CrazyGames handles focus loss itself (no gameplayStop here, per the SDK docs); only local input follows
-      input.enabled = !this.paused;
-      if (this.hidden) {
-        input.releaseAll();
-        this.s.store.flush();
-      }
-    });
+    if (!visibilityHooked) {
+      // registered once: the scene restarts on every area change
+      visibilityHooked = true;
+      // Phaser reuses this scene instance across restarts, so "this" stays valid
+      document.addEventListener('visibilitychange', () => {
+        this.hidden = document.hidden;
+        audio.setPaused(this.hidden);
+        // CrazyGames handles focus loss itself (no gameplayStop here, per the SDK docs); only local input follows
+        input.enabled = !this.paused;
+        if (this.hidden) {
+          input.releaseAll();
+          this.s.store.flush();
+        }
+      });
+    }
 
-    audio.playTrack('grove');
-    if (!save.intro) this.introT = 0;
+    audio.playTrack(this.area.music);
+    if (areaId === 'grove' && !save.intro) this.introT = 0;
+    else if (data.from) ui.banner(this.area.name);
     else ui.hint('Welcome back.', 2500);
+    if (areaId === 'crossing') tele.mark('crossingEnter');
+    ui.fade(false);
     cg.loadingStop();
     tele.mark('firstFrame');
     this.syncGameplayState();
-    this.events.on('shutdown', () => this.s.store.flush());
+    this.events.once('shutdown', () => this.s.store.flush());
   }
 
   private get paused(): boolean {
-    return this.s.ui.modal || this.menuOpen || this.hidden;
+    return this.s.ui.modal || this.menuOpen || this.hidden || this.leaving;
   }
 
   private syncGameplayState(): void {
-    if (this.paused) this.s.cg.gameplayStop();
+    if (this.s.ui.modal || this.menuOpen) this.s.cg.gameplayStop();
     else this.s.cg.gameplayStart();
     this.s.input.enabled = !this.paused;
   }
@@ -117,8 +164,8 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ loop
 
   update(_time: number, delta: number): void {
-    const { input, ui, tele, audio } = this.s;
-    const world = this.grove.world;
+    const { input, ui, tele, audio, save } = this.s;
+    const world = this.area.world;
     const dt = Math.min(delta, 100) / 1000;
     tele.frame(dt, !this.paused);
 
@@ -141,7 +188,7 @@ export class GameScene extends Phaser.Scene {
         if (this.paused) break;
       }
       if (steps === 8) this.acc = 0; // never spiral after a long stall
-      this.s.save.stats.playTime += dt;
+      save.stats.playTime += dt;
       this.tickIntro(dt);
       this.contextHints();
     }
@@ -155,6 +202,8 @@ export class GameScene extends Phaser.Scene {
       this.lastObjective = objective;
       tele.objective(objective);
     }
+    const [a, b] = p.slots;
+    const boss = world.enemies.find((e) => e.boss && e.active && !e.dead);
     ui.hud({
       hp: p.hp,
       maxHp: p.maxHp,
@@ -165,9 +214,11 @@ export class GameScene extends Phaser.Scene {
       cd: p.echoCd > 0 ? p.echoCd / p.echoCdMax : 0,
       objective: this.introT >= 0 && this.introT < 2 ? null : objective,
       canInteract: p.interactTarget(world) !== null,
+      discovered: !a || !b || save.fusions.includes(fusionId(a, b)),
+      boss: boss ? { name: boss.boss!, hp: boss.hp, max: boss.maxHp, phase: (boss as { phase?: number }).phase ?? 1 } : null,
     });
     const fighting = world.enemies.some((e) => e.active && !e.dead);
-    audio.setIntensity(fighting ? 1 : 0);
+    audio.setIntensity(boss ? 2 : fighting ? 1 : 0);
 
     this.saveTimer += dt;
     if (this.saveTimer > 15) {
@@ -175,13 +226,13 @@ export class GameScene extends Phaser.Scene {
       this.persist();
     }
     if (this.s.debug) {
-      ui.debug(`fps ${Math.round(this.game.loop.actualFps)}  tick ${world.tick}\nplayer ${(p.x / TILE).toFixed(1)},${(p.y / TILE).toFixed(1)}  enemies ${world.enemies.length}  fx ${world.effects.length}`);
+      ui.debug(`fps ${Math.round(this.game.loop.actualFps)}  tick ${world.tick}  ${this.area.id}\nplayer ${(p.x / TILE).toFixed(1)},${(p.y / TILE).toFixed(1)}  enemies ${world.enemies.length}  fx ${world.effects.length}`);
     }
   }
 
   private followCamera(dt: number): void {
     const cam = this.cameras.main;
-    const p = this.grove.world.player;
+    const p = this.area.world.player;
     const ptr = this.s.input.pointerScreen;
     let lx = 0;
     let ly = 0;
@@ -199,7 +250,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ events
 
   private drainEvents(): void {
-    const world = this.grove.world;
+    const world = this.area.world;
     if (!world.events.length) return;
     const evs = world.events.splice(0);
     for (const e of evs) this.onEvent(e);
@@ -207,7 +258,7 @@ export class GameScene extends Phaser.Scene {
 
   private onEvent(e: GameEvent): void {
     const { save, tele, ui, cg, audio } = this.s;
-    const p = this.grove.world.player;
+    const p = this.area.world.player;
     switch (e.t) {
       case 'attack':
         tele.mark('firstAttack');
@@ -215,7 +266,11 @@ export class GameScene extends Phaser.Scene {
       case 'cast': {
         save.stats.casts++;
         tele.mark('firstCast');
-        if (e.infusion) tele.fusion(fusionId(e.carrier, e.infusion));
+        if (e.infusion) {
+          tele.fusion(fusionId(e.carrier, e.infusion));
+          if (NEW_ECHOES.includes(e.carrier) || NEW_ECHOES.includes(e.infusion)) tele.mark('firstAdvancedFusion');
+          if (!save.fusions.includes(fusionId(e.carrier, e.infusion))) this.queueBeat(() => this.discover(e.carrier, e.infusion!));
+        }
         break;
       }
       case 'castFailed':
@@ -225,11 +280,17 @@ export class GameScene extends Phaser.Scene {
       case 'echoGained':
         tele.mark('firstEcho');
         if (e.id === 'mirror') tele.mark('mirrorTaken');
+        if (NEW_ECHOES.includes(e.id)) tele.mark('firstNewEcho');
         audio.play('echoGained');
         this.queueBeat(() => this.onEchoGained(e.id));
         break;
       case 'echoOverflow':
         ui.hint(`${ECHOES[e.id].name} echo absorbed: resonance and health restored.`, 2500);
+        break;
+      case 'upgradeGained':
+        if (!save.upgrades.includes(e.id)) save.upgrades.push(e.id);
+        this.persist(true);
+        this.queueBeat(() => ui.upgradeCard(e.id));
         break;
       case 'enemyKilled':
         save.stats.kills++;
@@ -242,7 +303,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'checkpoint': {
         const first = !save.lanterns.includes(`${e.id}`);
-        save.checkpoint = { x: e.x, y: e.y };
+        save.checkpoint = { area: this.area.id as SavedArea, x: e.x, y: e.y };
         if (first) save.lanterns.push(e.id);
         this.persist(true);
         if (first) this.hintOnce('lantern', 'Lantern lit. If you fall, you will wake here with full health.');
@@ -252,6 +313,10 @@ export class GameScene extends Phaser.Scene {
         if (!save.puzzles.includes(e.id)) save.puzzles.push(e.id);
         this.persist(true);
         if (e.id === 'shrineGate') ui.hint('The barrier dissolves.', 2500);
+        if (e.id === 'c:drift') tele.mark('anchorPuzzle');
+        if (e.id === 'c:span') tele.mark('recallPuzzle');
+        if (e.id === 'c:roots') ui.hint('The roots grip both sockets. The garden door opens.', 3500);
+        if (e.id === 'c:shortcut') ui.hint('A shortcut to the Sentinel Court is open.', 3500);
         break;
       case 'hint':
         ui.hint(e.text, 5000);
@@ -260,6 +325,9 @@ export class GameScene extends Phaser.Scene {
         if (e.id === 'ember') this.hintOnce('combat', '{attack} to strike. {dodge} to dodge through attacks: red markers show where they land.', 7000);
         if (e.id === 'meadow' && p.slots[0]) this.hintOnce('meadow', 'Skitterlings flash red before they lunge. Dodge, then strike back.', 6000);
         if (e.id === 'hollow') this.hintOnce('hollow', 'Thudhorns charge in straight lines. Sidestep and let it slam into the rocks: a stunned Thudhorn takes extra damage.', 8000);
+        if (e.id === 'c:moths') this.hintOnce('moths', 'Phasemoths mark where they will reappear. Watch the ring, not the moth: hit it while it rests after its dive.', 8000);
+        if (e.id === 'c:court') this.hintOnce('court', 'Sentinels fire along the red line, then rest. Break line of sight behind walls, or stand where their shards cannot reach.', 8000);
+        if (e.id === 'c:warden') this.hintOnce('warden', 'The Warden learns. Hit it with the same family of echoes and it hardens against it.', 7000);
         break;
       case 'encounterClear':
         if (!save.encounters.includes(e.id)) save.encounters.push(e.id);
@@ -270,35 +338,65 @@ export class GameScene extends Phaser.Scene {
         }
         this.persist(true);
         break;
-      case 'groveComplete':
-        save.completed = true;
-        tele.mark('groveComplete');
-        this.persist(true);
+      case 'bossPhase':
+        tele.mark(e.id === 'knight' ? 'knightPhase2' : 'rootboundPhase2');
+        break;
+      case 'bossDefeated':
+        if (!save.bosses.includes(e.id)) save.bosses.push(e.id);
+        tele.mark(e.id === 'knight' ? 'knightDefeated' : 'rootboundDefeated');
         cg.happytime();
         this.view.victoryPose();
-        this.queueBeat(async () => {
-          const found = curatedFusions().filter((f) => save.fusions.includes(fusionId(f.carrier, f.infusion))).length;
-          await ui.complete({ time: save.stats.playTime, kills: save.stats.kills, deaths: save.stats.deaths, fusions: found, totalFusions: curatedFusions().length });
-        });
+        if (e.id === 'knight') {
+          save.crossingDone = true;
+          tele.mark('crossingComplete');
+          this.queueBeat(async () => {
+            const found = allFusions().filter((f) => save.fusions.includes(fusionId(f.carrier, f.infusion))).length;
+            await ui.complete({ title: 'The Crossing holds its breath', area: 'Shattered Crossing', time: save.stats.playTime, kills: save.stats.kills, deaths: save.stats.deaths, fusions: found, totalFusions: allFusions().length });
+          });
+        }
+        this.persist(true);
+        break;
+      case 'areaExit':
+        this.leaveTo(e.to as AreaId);
+        break;
+      case 'groveComplete':
         break;
     }
   }
 
+  /** Short, non-narrative transition: fade, save, rebuild the scene in the next area. */
+  private leaveTo(to: AreaId): void {
+    if (this.leaving) return;
+    const { save, ui, tele, cg } = this.s;
+    this.leaving = true;
+    if (this.area.id === 'grove' && to === 'crossing' && !save.completed) {
+      save.completed = true;
+      tele.mark('groveComplete');
+      cg.happytime();
+    }
+    save.area = to;
+    this.persist(true);
+    this.s.audio.play('transition');
+    ui.fade(true, to === 'crossing' ? 'Shattered Crossing' : 'Whispering Grove');
+    const from = this.area.id;
+    this.time.delayedCall(650, () => this.scene.restart({ area: to, from } satisfies SceneData));
+  }
+
   private queueBeat(fn: () => Promise<void>): void {
     this.beatsPending++;
-    this.grove.world.player.frozen = true;
+    this.area.world.player.frozen = true;
     this.beats = this.beats
       .then(fn)
       .catch((err) => console.error(err))
       .finally(() => {
         this.beatsPending--;
-        if (this.beatsPending === 0) this.grove.world.player.frozen = false;
+        if (this.beatsPending === 0 && this.area) this.area.world.player.frozen = false;
       });
   }
 
   private async onEchoGained(id: EchoId): Promise<void> {
     const { ui, save } = this.s;
-    const p = this.grove.world.player;
+    const p = this.area.world.player;
     await ui.echoGained(id);
     // a full Resonator: ask where the new echo goes
     if (!p.slots.includes(id)) {
@@ -308,26 +406,26 @@ export class GameScene extends Phaser.Scene {
     save.owned = [...p.owned];
     save.slots = [p.slots[0], p.slots[1]];
     this.persist(true);
-    await this.checkFusionDiscovery();
     const tips: Record<EchoId, string> = {
       ember: '{echo} casts Ember. Those brambles look dry.',
       blink: 'Order matters. {swap} puts Blink first: then {echo} steps toward your aim, even across fracture gaps.',
       pulse: 'Pulse shoves heavy things. That boulder would fit the plate by the gate.',
       mirror: 'With Mirror first, the faint trail shows what your double will replay. Wait on one plate, walk to the other, then cast.',
-      thorn: 'Thorn first raises a wall that enemies and crystal shots cannot pass. Soil sockets hold down when roots grow on them.',
-      anchor: 'Anchor first fires a chain: it roots the first enemy it bites, and stops drifting slabs dead.',
+      thorn: 'Thorn first raises a wall that enemies and crystal shots cannot pass. Roots also grip soil sockets.',
+      anchor: 'Anchor first fires a chain: it roots the first enemy it bites, and stops drifting stone dead.',
       orbit: 'Orbit first gives you two cores that strike enemies and swat bombs and shards out of the air.',
-      recall: 'Recall first throws a disc that flies back along its own path. It also returns fallen things to where they were.',
+      recall: 'Recall first throws a disc that flies back along its own path. It also brings fallen things back for a while.',
     };
     ui.hint(tips[id], 9000);
   }
 
-  /** Reveals the equipped pair the first time it exists. Modal only out of combat. */
-  private async checkFusionDiscovery(): Promise<void> {
+  /**
+   * First successful cast of a pair. The very first fusion gets the full reveal card
+   * (only out of combat); later discoveries use a discreet toast so they never take
+   * control away during a fight.
+   */
+  private async discover(a: EchoId, b: EchoId): Promise<void> {
     const { ui, save, cg, tele, audio } = this.s;
-    const p = this.grove.world.player;
-    const [a, b] = p.slots;
-    if (!a || !b) return;
     const id = fusionId(a, b);
     if (save.fusions.includes(id)) return;
     save.fusions.push(id);
@@ -335,37 +433,23 @@ export class GameScene extends Phaser.Scene {
     tele.mark('firstFusion');
     audio.play('fusion');
     this.view.fusionBloom(parseInt(ECHOES[b].color.slice(1), 16));
+    const fighting = this.area.world.enemies.some((e) => e.active && !e.dead);
     if (save.fusions.length === 1) cg.happytime();
-    const fighting = this.grove.world.enemies.some((e) => e.active && !e.dead);
-    if (fighting) ui.hint(`New fusion: ${getFusion(a, b).name}. ${getFusion(a, b).text}`, 4000);
-    else await ui.fusionReveal(a, b);
+    if (save.fusions.length === 1 && !fighting) await ui.fusionReveal(a, b);
+    else ui.discovery(a, b, save.fusions.length, allFusions().length);
+    void getFusion;
   }
 
   private contextHints(): void {
-    const world = this.grove.world;
+    const world = this.area.world;
     const p = world.player;
+    if (this.s.save.slots[0] !== p.slots[0] || this.s.save.slots[1] !== p.slots[1]) this.s.save.slots = [p.slots[0], p.slots[1]];
     const now = world.time;
-    // swapping order can create a new fusion at any time
-    if (p.slots[0] && p.slots[1] && !this.s.save.fusions.includes(fusionId(p.slots[0], p.slots[1])) && this.beatsPending === 0) {
-      this.queueBeat(() => this.checkFusionDiscovery());
-    }
-    if (this.s.save.slots[0] !== p.slots[0] || this.s.save.slots[1] !== p.slots[1]) {
-      this.s.save.slots = [p.slots[0], p.slots[1]];
-    }
-    if (now - this.lastHintAt < 12) return;
-    // at the fracture gap without Blink first
-    if (p.owned.has('blink') && p.slots[0] !== 'blink' && p.x > 28 * TILE && p.x < 32 * TILE && p.y > 16 * TILE && p.y < 24 * TILE && world.objective?.text === 'Cross the fracture') {
+    if (now - this.lastHintAt < 12 || world.tick % 20 !== 0) return;
+    const h = this.area.hint(world);
+    if (h) {
       this.lastHintAt = now;
-      this.s.ui.hint('{swap} puts Blink first. Aim across the gap and press {echo}.', 6000);
-    }
-    // the boulder needs Pulse first
-    if (p.owned.has('pulse') && p.slots[0] !== 'pulse' && world.objective?.text === 'Push the boulder onto the plate' && Math.abs(p.x - 44 * TILE) < 60 && p.y > 15 * TILE) {
-      this.lastHintAt = now;
-      this.s.ui.hint('Put Pulse first (open the codex with {codex}), stand below the boulder and cast.', 6000);
-    }
-    if (p.owned.has('mirror') && world.objective?.text === 'Hold both plates at once' && p.y < 6 * TILE && p.slots[0] !== 'mirror') {
-      this.lastHintAt = now;
-      this.s.ui.hint('Put Mirror first in the codex ({codex}): your double replays your last 4 seconds.', 6000);
+      this.s.ui.hint(h, 6500);
     }
   }
 
@@ -379,12 +463,13 @@ export class GameScene extends Phaser.Scene {
     if (this.introT < 0) return;
     const prev = this.introT;
     this.introT += dt;
-    const g = this.grove;
+    const rift = this.area.rift;
+    const w = this.area.world;
     const at = (t: number) => prev < t && this.introT >= t;
-    if (at(0.7)) {
-      g.world.fx.push({ t: 'rift', x: g.rift.x, y: g.rift.y });
-      g.world.fx.push({ t: 'sfx', id: 'rift' });
-      g.world.shake(4, 0.5);
+    if (at(0.7) && rift) {
+      w.fx.push({ t: 'rift', x: rift.x, y: rift.y });
+      w.fx.push({ t: 'sfx', id: 'rift' });
+      w.shake(4, 0.5);
       this.s.save.intro = true;
       this.persist();
     }
@@ -403,10 +488,10 @@ export class GameScene extends Phaser.Scene {
     tele.death();
     ui.fade(true, 'The echo fades...');
     this.time.delayedCall(700, () => {
-      const g = this.grove;
-      g.onPlayerDied();
-      const cp = save.checkpoint ?? g.start;
-      g.world.player.respawn(cp.x, cp.y, g.world);
+      const a = this.area;
+      a.onPlayerDied();
+      const cp = save.checkpoint && save.checkpoint.area === a.id ? save.checkpoint : a.start;
+      a.world.player.respawn(cp.x, cp.y, a.world);
       this.camX = cp.x;
       this.camY = cp.y;
       ui.fade(false);
@@ -437,19 +522,27 @@ export class GameScene extends Phaser.Scene {
   }
 
   private toggleCodex(): void {
-    const { ui, save } = this.s;
+    const { ui, save, tele } = this.s;
     if (ui.modal) {
       if (this.menuOpen) ui.closeModal();
       return;
     }
     this.menuOpen = true;
-    const p = this.grove.world.player;
+    tele.mark('codexOpened');
+    const p = this.area.world.player;
     this.s.audio.play('ui');
-    ui.codex(p.owned, p.slots, new Set(save.fusions), (slots) => {
-      p.slots = slots;
-      save.slots = [slots[0], slots[1]];
-      this.s.audio.play('uiOk');
-      this.persist();
+    ui.codex({
+      owned: p.owned,
+      slots: p.slots,
+      discovered: new Set(save.fusions),
+      revealNames: save.upgrades.includes('starmap'),
+      upgrades: save.upgrades,
+      setSlots: (slots) => {
+        p.slots = slots;
+        save.slots = [slots[0], slots[1]];
+        this.s.audio.play('uiOk');
+        this.persist();
+      },
     });
   }
 
@@ -478,9 +571,12 @@ export class GameScene extends Phaser.Scene {
 
   private persist(immediate = false): void {
     const { save, store } = this.s;
-    const p = this.grove.world.player;
+    const p = this.area.world.player;
     save.owned = [...p.owned];
     save.slots = [p.slots[0], p.slots[1]];
+    save.upgrades = [...p.upgrades];
     store.save(save, immediate);
   }
 }
+
+export { UPGRADES };

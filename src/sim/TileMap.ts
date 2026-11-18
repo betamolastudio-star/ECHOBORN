@@ -23,6 +23,13 @@ export const GROUND_FLAGS: Record<string, number> = {
   F: F_WALK | F_SHOT, // dense forest wall
   x: F_WALK | F_BLINK, // fracture gap: blink across
   R: F_WALK | F_SHOT, // ruin pillar
+  // Shattered Crossing
+  v: F_WALK, // the void: too deep for Blink, shots fly over it
+  k: 0, // old stone bridge
+  q: 0, // cracked flagstones
+  ";": 0, // grass altered by the Fracture
+  W: F_WALK | F_SHOT, // ruined wall
+  C: F_WALK | F_SHOT, // crystal cluster
 };
 
 /** What ground to paint under a prop / spawn char. */
@@ -41,6 +48,16 @@ export const PROP_GROUND: Record<string, string> = {
   i: '=',
   X: '.',
   c: '.',
+  D: 'v', // drift span (Anchor)
+  Y: 'k', // fallen span (Recall)
+  o: 'q', // root socket (Thorn)
+  l: 'q', // lever
+  z: '.', // resin pod
+  E: '=', // area exit
+  n: '=', // arrival point
+  M: 'q', // star chart
+  U: ';', // root bloom
+  J: '.', // Rootwood lock
 };
 
 export type MapMarker = { ch: string; tx: number; ty: number; x: number; y: number };

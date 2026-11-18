@@ -1,28 +1,17 @@
 import { TILE } from '../config/balance.ts';
 import type { SaveData } from '../game/save.ts';
-import type { EchoId } from '../sim/echo/types.ts';
-import { ENEMY_FACTORY, type Enemy } from '../sim/enemies.ts';
-import { Boulder, Bramble, Gate, Lantern, Pickup, Plate, PlateGroup, Shrine, Sign } from '../sim/props.ts';
+import { Boulder, Bramble, Gate, Lantern, Plate, PlateGroup, Shrine, Sign } from '../sim/props.ts';
+import { AreaExit, ResinPod } from '../sim/props2.ts';
 import { TileMap } from '../sim/TileMap.ts';
 import { World } from '../sim/World.ts';
+import { EncounterRun, resetAfterDeath, sp, type Area, type EncounterDef } from './area.ts';
 import { buildGroveRows } from './groveMap.ts';
 
-type Spawn = { k: 's' | 'e' | 'h'; x: number; y: number };
-interface EncounterDef {
-  id: string;
-  /** Trigger rectangle in tiles (inclusive). */
-  area: [number, number, number, number];
-  waves: Spawn[][];
-  /** The last enemy of the first wave carries this Echo. */
-  drop?: EchoId;
-  lock?: string;
-}
+const s = sp('s');
+const e = sp('e');
+const h = sp('h');
 
-const s = (x: number, y: number): Spawn => ({ k: 's', x, y });
-const e = (x: number, y: number): Spawn => ({ k: 'e', x, y });
-const h = (x: number, y: number): Spawn => ({ k: 'h', x, y });
-
-const ENCOUNTERS: EncounterDef[] = [
+export const GROVE_ENCOUNTERS: EncounterDef[] = [
   { id: 'ember', area: [3, 15, 14, 25], waves: [[e(9, 18)]], drop: 'ember' },
   {
     id: 'meadow',
@@ -40,128 +29,25 @@ const ENCOUNTERS: EncounterDef[] = [
     drop: 'pulse',
     lock: 'hollowLock',
   },
+  // optional: the grove's guardian (rewards Thorn and Heartwood)
+  { id: 'rootbound', area: [61, 30, 74, 40], waves: [[sp('R')(67, 35)]], lock: 'rootLock' },
 ];
 
 const SIGNS: Record<string, string> = {
   '24,11': 'Carved in the stone: "We recorded the world so we would not forget it. Then the world began to replay itself."',
   '49,33': 'A quiet pool. Somebody left a note: "Echoes fade if you never use them. Combine everything."',
+  '56,32': 'Beyond the roots sleeps the grove’s oldest guardian. Its bark drinks blades, but resin pods burn, and a burning pod brings it to its knees.',
 };
 
-class EncounterRun {
-  readonly def: EncounterDef;
-  state: 'idle' | 'active' | 'between' | 'done' = 'idle';
-  wave = 0;
-  enemies: Enemy[] = [];
-  private betweenT = 0;
-  constructor(def: EncounterDef, done: boolean) {
-    this.def = def;
-    if (done) this.state = 'done';
-  }
-
-  update(world: World): void {
-    if (this.state === 'done') return;
-    const p = world.player;
-    if (this.state === 'idle') {
-      const [x0, y0, x1, y1] = this.def.area;
-      const tx = p.x / TILE;
-      const ty = p.y / TILE;
-      if (p.state !== 'dead' && tx >= x0 && tx <= x1 + 1 && ty >= y0 && ty <= y1 + 1) this.start(world);
-      return;
-    }
-    if (this.state === 'between') {
-      if (!p.frozen) this.betweenT -= 1 / 60;
-      if (this.betweenT <= 0) this.spawnWave(world);
-      return;
-    }
-    const alive = this.enemies.filter((en) => !en.dead);
-    if (this.wave === 0 && this.def.drop && alive.length === 1 && !world.player.owned.has(this.def.drop)) alive[0].dropEcho = this.def.drop;
-    if (alive.length === 0) {
-      if (this.wave === 0) this.guaranteeDrop(world);
-      if (this.wave + 1 < this.def.waves.length) {
-        this.wave++;
-        this.state = 'between';
-        this.betweenT = 2.2;
-      } else {
-        this.state = 'done';
-        this.setLock(world, true);
-        world.events.push({ t: 'encounterClear', id: this.def.id });
-      }
-    }
-  }
-
-  /**
-   * The wave carrying a story Echo must always leave it behind, even when its last
-   * enemies die on the same tick (nobody was ever "the last one alive").
-   */
-  private guaranteeDrop(world: World): void {
-    const id = this.def.drop;
-    if (!id || world.player.owned.has(id) || world.pickups.some((q) => q.echo === id)) return;
-    const last = this.enemies[this.enemies.length - 1];
-    const at = world.findFreeNear(last?.x ?? world.player.x, last?.y ?? world.player.y, 4) ?? { x: world.player.x, y: world.player.y };
-    world.addPickup(new Pickup(at.x, at.y, 'echo', id));
-  }
-
-  /** On load: a cleared encounter whose Echo was never picked up offers it again. */
-  restoreDrop(world: World): void {
-    const id = this.def.drop;
-    if (this.state !== 'done' || !id || world.player.owned.has(id)) return;
-    const [x0, y0, x1, y1] = this.def.area;
-    const at = world.findFreeNear(((x0 + x1) / 2) * TILE + 8, ((y0 + y1) / 2) * TILE + 8, 4);
-    if (at) world.addPickup(new Pickup(at.x, at.y, 'echo', id));
-  }
-
-  private start(world: World): void {
-    this.wave = 0;
-    this.setLock(world, false);
-    this.spawnWave(world);
-    world.events.push({ t: 'encounterStart', id: this.def.id });
-  }
-
-  private spawnWave(world: World): void {
-    this.state = 'active';
-    this.enemies = this.def.waves[this.wave].map((sp) => {
-      const en = ENEMY_FACTORY[sp.k](sp.x * TILE + 8, sp.y * TILE + 8);
-      en.encounter = this.def.id;
-      world.addEnemy(en);
-      world.fx.push({ t: 'spawn', x: en.x, y: en.y });
-      return en;
-    });
-    world.sfx('spawn');
-  }
-
-  private setLock(world: World, open: boolean): void {
-    if (!this.def.lock) return;
-    for (const g of world.props) if (g instanceof Gate && g.group === this.def.lock) g.setOpen(world, open);
-  }
-
-  /** Called when the player dies mid-fight: the encounter resets cleanly. */
-  reset(world: World): void {
-    if (this.state === 'done' || this.state === 'idle') return;
-    for (const en of this.enemies) en.removed = true;
-    this.enemies = [];
-    this.state = 'idle';
-    this.setLock(world, true);
-  }
-}
-
-export interface Grove {
-  world: World;
-  start: { x: number; y: number };
-  rift: { x: number; y: number };
-  exit: { x: number; y: number };
-  encounters: EncounterRun[];
-  onPlayerDied(): void;
-}
-
-export function createGrove(save: SaveData): Grove {
+export function createGrove(save: SaveData, from: 'crossing' | null = null): Area {
   const map = new TileMap(buildGroveRows());
   const marker = (ch: string) => map.markers.find((m) => m.ch === ch)!;
   const startM = marker('P');
-  const start = save.checkpoint ?? { x: startM.x, y: startM.y };
+  const arrival = marker('n');
+  const cp = save.checkpoint && save.checkpoint.area === 'grove' ? save.checkpoint : null;
+  const start = from === 'crossing' ? { x: arrival.x, y: arrival.y } : cp ?? { x: startM.x, y: startM.y };
   const world = new World(map, start.x, start.y, 1337);
-  const p = world.player;
-  for (const id of save.owned) p.grantEcho(id);
-  if (save.slots[0] || save.slots[1]) p.slots = [save.slots[0], save.slots[1]];
+  applyLoadout(world, save);
   const solved = new Set(save.puzzles);
 
   for (const m of map.markers) {
@@ -192,6 +78,12 @@ export function createGrove(save: SaveData): Grove {
       case 'X':
         world.addProp(new Gate(m.x, m.y, 'hollowLock', 'vines', true));
         break;
+      case 'J':
+        world.addProp(new Gate(m.x, m.y, 'rootLock', 'vines', true));
+        break;
+      case 'z':
+        world.addProp(new ResinPod(m.x, m.y));
+        break;
       case 'S': {
         const sh = new Shrine(m.x, m.y, 'mirror');
         if (save.owned.includes('mirror')) {
@@ -210,6 +102,9 @@ export function createGrove(save: SaveData): Grove {
       case 'i':
         world.addProp(new Sign(m.x, m.y, SIGNS[key] ?? '...'));
         break;
+      case 'c':
+        world.addProp(new AreaExit(m.x + 8, m.y - 2, 22, 8, 'crossing'));
+        break;
     }
   }
   for (const g of ['shrineGate', 'exitGate']) {
@@ -218,33 +113,39 @@ export function createGrove(save: SaveData): Grove {
     world.addProp(pg);
   }
 
-  const encounters = ENCOUNTERS.map((d) => new EncounterRun(d, save.encounters.includes(d.id)));
+  const encounters = GROVE_ENCOUNTERS.map((d) => new EncounterRun(d, save.encounters.includes(d.id)));
   for (const enc of encounters) enc.restoreDrop(world);
   const rift = marker('K');
   const exit = marker('c');
-  let exitFired = false;
 
   world.script = (w) => {
     for (const enc of encounters) enc.update(w);
     w.objective = objectiveFor(w, encounters, exit);
-    const pl = w.player;
-    if (!exitFired && pl.state !== 'dead' && pl.y < exit.y + 10 && Math.abs(pl.x - exit.x) < 24) {
-      exitFired = true;
-      w.events.push({ t: 'groveComplete' });
-    }
   };
 
   return {
+    id: 'grove',
+    name: 'Whispering Grove',
+    music: 'grove',
     world,
-    start,
+    start: { x: startM.x, y: startM.y },
+    arrivals: { crossing: { x: arrival.x, y: arrival.y } },
     rift: { x: rift.x, y: rift.y },
-    exit: { x: exit.x, y: exit.y },
     encounters,
     onPlayerDied() {
-      for (const enc of encounters) enc.reset(world);
-      world.effects = world.effects.filter((fx) => fx.kind !== 'bomb');
+      resetAfterDeath(world, encounters);
     },
+    hint: (w) => groveHint(w),
   };
+}
+
+/** Owned echoes, slots and upgrades carry over between areas. */
+export function applyLoadout(world: World, save: SaveData): void {
+  const p = world.player;
+  for (const id of save.owned) p.grantEcho(id);
+  if (save.slots[0] || save.slots[1]) p.slots = [save.slots[0], save.slots[1]];
+  for (const u of save.upgrades) p.grantUpgrade(u);
+  p.hp = p.maxHp;
 }
 
 const T = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
@@ -264,5 +165,17 @@ function objectiveFor(w: World, enc: EncounterRun[], exit: { x: number; y: numbe
   if (!gateOpen('shrineGate')) return { text: 'Push the boulder onto the plate', ...T(44, 15) };
   if (!p.owned.has('mirror')) return { text: 'Take the echo from the shrine', ...T(44, 9) };
   if (!gateOpen('exitGate')) return { text: 'Hold both plates at once', ...T(44, 3) };
-  return { text: 'Leave the grove', x: exit.x, y: exit.y };
+  return { text: 'Head north to the Shattered Crossing', x: exit.x, y: exit.y };
+}
+
+function groveHint(w: World): string | null {
+  const p = w.player;
+  const obj = w.objective?.text;
+  if (p.owned.has('blink') && p.slots[0] !== 'blink' && p.x > 28 * TILE && p.x < 32 * TILE && p.y > 16 * TILE && p.y < 24 * TILE && obj === 'Cross the fracture')
+    return '{swap} puts Blink first. Aim across the gap and press {echo}.';
+  if (p.owned.has('pulse') && p.slots[0] !== 'pulse' && obj === 'Push the boulder onto the plate' && Math.abs(p.x - 44 * TILE) < 60 && p.y > 15 * TILE)
+    return 'Put Pulse first (open the codex with {codex}), stand below the boulder and cast.';
+  if (p.owned.has('mirror') && obj === 'Hold both plates at once' && p.y < 6 * TILE && p.slots[0] !== 'mirror')
+    return 'Put Mirror first in the codex ({codex}): your double replays your last 4 seconds.';
+  return null;
 }

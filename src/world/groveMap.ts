@@ -5,7 +5,7 @@ import { hash2, vnoise } from '../core/math.ts';
  * puzzles sit exactly where designed); only the decoration is noise-driven, with a
  * fixed seed, so the map is identical on every run.
  */
-export const GROVE_W = 60;
+export const GROVE_W = 76;
 export const GROVE_H = 46;
 
 type Grid = string[][];
@@ -57,6 +57,7 @@ export function buildGroveRows(): string[] {
   blob(g, 44, 9, 7, 4, '.', 5); // E: shrine plaza
   rect(g, 41, 6, 47, 11, 'r');
   blob(g, 50, 34, 6, 5, '.', 6); // F: quiet pond (rest spot)
+  blob(g, 67, 35, 7.5, 6, '.', 14); // G: Rootwood, the guardian's clearing (optional)
 
   // --- connections
   path(g, [[7, 38], [7, 33], [8, 29], [8, 27]], '=', 2); // A -> B
@@ -66,6 +67,7 @@ export function buildGroveRows(): string[] {
   path(g, [[44, 15], [44, 12]], '=', 2); // hollow -> shrine (puzzle gate)
   path(g, [[44, 6], [44, 0]], '=', 2); // shrine -> north exit
   path(g, [[48, 27], [50, 31]], '=', 2); // hollow -> pond
+  path(g, [[53, 33], [60, 34]], '=', 2); // pond -> Rootwood
   // seal the ember clearing from the meadow except through the brambles
   rect(g, 15, 8, 16, 18, 'F');
   rect(g, 15, 24, 16, 34, 'F');
@@ -158,6 +160,11 @@ export function buildGroveRows(): string[] {
   P(45, 1, 'G'); // exit gate
   P(44, 0, 'c'); // exit trigger
   P(49, 33, 'i'); // pond tablet
+  P(53, 31, 'L'); // lantern by the pond, before the guardian
+  P(56, 32, 'i'); // warning tablet
+  for (let y = 33; y <= 36; y++) P(59, y, 'J'); // Rootwood lock (vines)
+  for (const [x, y] of [[63, 31], [71, 31], [63, 39], [71, 39]] as [number, number][]) P(x, y, 'z'); // resin pods
+  P(44, 3, 'n'); // arrival from the Crossing
 
   return g.map((r) => r.join(''));
 }

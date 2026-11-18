@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { buildEmberling, buildSkitterling, buildThudhorn } from '../art/actors.ts';
+import { buildKnight, buildPhasemoth, buildRootbound, buildSentinel, buildWarden } from '../art/actors2.ts';
+import { buildFx2 } from '../art/fx2.ts';
 import { buildFx } from '../art/fx.ts';
 import { buildHeroAtlas } from '../art/hero.ts';
 import { buildProps } from '../art/props.ts';
@@ -28,6 +30,11 @@ export function registerTextures(scene: Phaser.Scene): void {
     ['emberling', buildEmberling],
     ['skitterling', buildSkitterling],
     ['thudhorn', buildThudhorn],
+    ['phasemoth', buildPhasemoth],
+    ['warden', buildWarden],
+    ['sentinel', buildSentinel],
+    ['rootbound', buildRootbound],
+    ['knight', buildKnight],
   ] as const) {
     const a = build();
     addSheet(scene, key, a.canvas, a.frames);
@@ -36,6 +43,8 @@ export function registerTextures(scene: Phaser.Scene): void {
   addSheet(scene, 'props', props.canvas, props.frames);
   const fx = buildFx();
   addSheet(scene, 'fx', fx.canvas, fx.frames);
+  const fx2 = buildFx2();
+  addSheet(scene, 'fx2', fx2.canvas, fx2.frames);
   for (let v = 0; v < 2; v++) {
     const c = paintTree(v);
     addSheet(scene, `tree${v}`, c, { t: [0, 0, c.width, c.height] });

@@ -24,7 +24,8 @@ export class Audio {
   private step = 0;
   private intensity = 0;
   private targetIntensity = 0;
-  private track: 'grove' | 'none' = 'none';
+  private track: 'grove' | 'crossing' | 'none' = 'none';
+  private bossBus!: GainNode;
   /** Listener position for panning (camera centre). */
   listener = { x: 0, y: 0 };
 
@@ -66,6 +67,9 @@ export class Audio {
     this.combatBus = c.createGain();
     this.combatBus.gain.value = 0;
     this.combatBus.connect(this.musicBus);
+    this.bossBus = c.createGain();
+    this.bossBus.gain.value = 0;
+    this.bossBus.connect(this.musicBus);
     // a soft feedback delay for the lead line
     this.delayIn = c.createGain();
     const delay = c.createDelay(1);
@@ -313,6 +317,92 @@ export class Audio {
         this.tone('sine', 880, 220, 1.2, 0.06);
         this.hiss(1.2, 0.3, 'bandpass', 300, 2400, 0, 0, 1);
         break;
+      case 'thorn':
+        this.hiss(0.18, 0.3 * v, 'bandpass', 2600, 900, 0, pan, 3);
+        for (let i = 0; i < 4; i++) this.tone('square', 900 + i * 170, 600, 0.05, 0.05 * v, i * 0.03, pan);
+        break;
+      case 'thornSmall':
+        this.hiss(0.1, 0.16 * v, 'bandpass', 3000, 1400, 0, pan, 3);
+        break;
+      case 'chainThrow':
+        this.hiss(0.12, 0.2 * v, 'highpass', 2000, 5000, 0, pan);
+        break;
+      case 'chain':
+        for (let i = 0; i < 3; i++) this.tone('square', 1500 - i * 200, 1300 - i * 200, 0.04, 0.06 * v, i * 0.04, pan);
+        this.tone('sine', 120, 60, 0.2, 0.2 * v, 0, pan);
+        break;
+      case 'orbit':
+        [79, 83, 86].forEach((m, i) => this.tone('sine', mtof(m), mtof(m + 2), 0.35, 0.05, i * 0.05, pan));
+        break;
+      case 'orbitSmall':
+        this.tone('sine', mtof(84), mtof(86), 0.2, 0.04 * v, 0, pan);
+        break;
+      case 'discThrow':
+        this.tone('triangle', 700, 1400, 0.18, 0.08 * v, 0, pan);
+        this.hiss(0.15, 0.12 * v, 'bandpass', 1500, 3000, 0, pan, 2);
+        break;
+      case 'discTurn':
+        this.tone('triangle', 1400, 700, 0.15, 0.07 * v, 0, pan);
+        break;
+      case 'rewind':
+        [84, 79, 76, 72].forEach((m, i) => this.tone('sine', mtof(m), mtof(m), 0.12, 0.06 * v, i * 0.05, pan));
+        break;
+      case 'phaseMark':
+        this.tone('sine', 300, 900, 0.5, 0.06 * v, 0, pan);
+        break;
+      case 'phase':
+        this.tone('sine', 1800, 500, 0.12, 0.1 * v, 0, pan);
+        break;
+      case 'attune':
+        [60, 67, 72].forEach((m, i) => this.tone('square', mtof(m), mtof(m), 0.4, 0.05, i * 0.08, pan));
+        break;
+      case 'wardenTele':
+        this.tone('sawtooth', 160, 320, 0.4, 0.07 * v, 0, pan);
+        break;
+      case 'beam':
+        this.tone('sawtooth', 900, 300, 0.25, 0.12 * v, 0, pan);
+        this.hiss(0.2, 0.2 * v, 'highpass', 3000, 1500, 0, pan);
+        break;
+      case 'shards':
+        for (let i = 0; i < 5; i++) this.tone('square', 2000 + i * 150, 1700, 0.04, 0.04 * v, i * 0.02, pan);
+        break;
+      case 'rootsTele':
+        this.hiss(0.8, 0.12 * v, 'lowpass', 200, 500, 0, pan);
+        break;
+      case 'roots':
+        this.hiss(0.25, 0.3 * v, 'lowpass', 900, 200, 0, pan);
+        this.tone('square', 140, 60, 0.15, 0.1 * v, 0, pan);
+        break;
+      case 'bossIntro':
+        [40, 47, 52, 55].forEach((m, i) => this.tone('sawtooth', mtof(m), mtof(m), 1.6, 0.05, i * 0.15));
+        this.tone('sine', 60, 40, 1.5, 0.3);
+        break;
+      case 'bossPhase':
+        this.tone('sawtooth', 220, 55, 0.9, 0.15, 0, pan);
+        this.hiss(0.9, 0.3, 'bandpass', 400, 2400, 0, pan, 1);
+        break;
+      case 'bossCharge':
+        this.tone('sawtooth', 60, 130, 1.6, 0.12, 0, pan);
+        break;
+      case 'bossDie':
+        [64, 67, 71, 76, 79].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.9, 0.09, i * 0.12));
+        this.hiss(1.2, 0.3, 'lowpass', 2000, 100);
+        break;
+      case 'collapse':
+        this.hiss(1, 0.4, 'lowpass', 600, 60, 0, pan);
+        this.tone('sine', 80, 30, 0.8, 0.3, 0, pan);
+        break;
+      case 'lever':
+        this.tone('square', 300, 200, 0.08, 0.08, 0, pan);
+        this.tone('square', 500, 500, 0.06, 0.06, 0.1, pan);
+        break;
+      case 'upgrade':
+        [67, 71, 74, 79, 83].forEach((m, i) => this.tone('sine', mtof(m), mtof(m), 0.6, 0.08, i * 0.08));
+        break;
+      case 'transition':
+        this.tone('sine', 200, 1200, 0.6, 0.08);
+        this.hiss(0.6, 0.15, 'bandpass', 300, 3000, 0, 0, 1);
+        break;
       case 'ui':
         this.tone('square', 1100, 1100, 0.025, 0.03);
         break;
@@ -324,7 +414,8 @@ export class Audio {
 
   // ------------------------------------------------------------ music
 
-  playTrack(t: 'grove'): void {
+  playTrack(t: 'grove' | 'crossing'): void {
+    if (this.track !== t) this.step = 0;
     this.track = t;
     if (this.ctx) this.startSequencer();
   }
@@ -339,8 +430,9 @@ export class Audio {
     const c = this.ctx;
     if (!c || this.paused || c.state !== 'running') return;
     this.intensity += (this.targetIntensity - this.intensity) * 0.05;
-    this.combatBus.gain.setTargetAtTime(this.intensity, c.currentTime, 0.3);
-    const eighth = 60 / 92 / 2;
+    this.combatBus.gain.setTargetAtTime(Math.min(1, this.intensity), c.currentTime, 0.3);
+    this.bossBus.gain.setTargetAtTime(Math.max(0, this.intensity - 1), c.currentTime, 0.4);
+    const eighth = 60 / (this.track === 'crossing' ? 84 : 92) / 2;
     while (this.nextNoteTime < c.currentTime + 0.2) {
       this.playStep(this.step, this.nextNoteTime - c.currentTime);
       this.nextNoteTime += eighth;
@@ -351,13 +443,22 @@ export class Audio {
   private playStep(step: number, when: number): void {
     const bar = Math.floor(step / 8) % 8;
     const beat = step % 8;
-    const CH = [
-      [50, 53, 57, 64],
-      [46, 50, 53, 57],
-      [48, 52, 55, 62],
-      [45, 48, 52, 55],
-    ];
-    const ROOT = [38, 34, 36, 33];
+    const crossing = this.track === 'crossing';
+    // the Crossing: E phrygian colour, wider and colder voicings
+    const CH = crossing
+      ? [
+          [52, 59, 64, 67],
+          [53, 60, 64, 69],
+          [50, 57, 62, 65],
+          [52, 59, 62, 71],
+        ]
+      : [
+          [50, 53, 57, 64],
+          [46, 50, 53, 57],
+          [48, 52, 55, 62],
+          [45, 48, 52, 55],
+        ];
+    const ROOT = crossing ? [40, 41, 38, 40] : [38, 34, 36, 33];
     const chord = CH[bar % 4];
     const music = this.musicBus;
     // pad: soft chord at the start of each bar
@@ -365,7 +466,18 @@ export class Audio {
     // bass
     if (beat === 0 || beat === 5) this.tone('sine', mtof(ROOT[bar % 4]), mtof(ROOT[bar % 4]), beat === 0 ? 1.2 : 0.5, 0.12, when, 0, music);
     // melody (second half of the 16-bar loop is livelier)
-    const MEL = [
+    const MEL = crossing
+      ? [
+          [76, 0, 0, 77, 0, 0, 76, 0],
+          [72, 0, 0, 0, 74, 0, 0, 0],
+          [74, 0, 0, 77, 0, 76, 0, 74],
+          [71, 0, 0, 0, 0, 0, 0, 0],
+          [79, 0, 77, 0, 76, 0, 0, 77],
+          [76, 0, 0, 72, 0, 0, 0, 0],
+          [74, 0, 72, 0, 71, 0, 72, 0],
+          [76, 0, 0, 0, 0, 0, 0, 0],
+        ]
+      : [
       [69, 0, 72, 0, 74, 0, 0, 69],
       [65, 0, 67, 69, 0, 0, 65, 0],
       [67, 0, 64, 0, 67, 69, 72, 0],
@@ -404,5 +516,10 @@ export class Audio {
     this.tone('square', mtof(arp[beat % 4]), mtof(arp[beat % 4]), 0.12, 0.02, when, beat % 2 ? 0.3 : -0.3, cb);
     if (beat % 4 === 0) this.tone('sine', 120, 40, 0.18, 0.3, when, 0, cb);
     if (beat % 4 === 2) this.hiss(0.12, 0.12, 'bandpass', 1800, 900, when, 0, 1, cb);
+    // boss layer: a driving low ostinato and a heavy hit on every beat
+    const bb = this.bossBus;
+    this.tone('sawtooth', mtof(ROOT[bar % 4] + 12), mtof(ROOT[bar % 4] + 12), 0.1, 0.03, when, 0, bb);
+    if (beat % 2 === 0) this.tone('sine', 90, 35, 0.25, 0.35, when, 0, bb);
+    if (beat === 7) this.hiss(0.2, 0.15, 'bandpass', 900, 2400, when, 0, 2, bb);
   }
 }

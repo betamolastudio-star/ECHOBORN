@@ -1,6 +1,9 @@
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
+import { ALL_UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+export type SavedArea = 'grove' | 'crossing';
 
 export type ActionName = 'up' | 'down' | 'left' | 'right' | 'attack' | 'echo' | 'dodge' | 'swap' | 'interact' | 'codex' | 'pause';
 
@@ -21,9 +24,15 @@ export interface SaveData {
   encounters: string[];
   puzzles: string[];
   lanterns: string[];
-  checkpoint: { x: number; y: number } | null;
+  /** Area the player is in; the scene loads it on start. */
+  area: SavedArea;
+  checkpoint: { area: SavedArea; x: number; y: number } | null;
   intro: boolean;
+  /** Whispering Grove finished (v1 meaning of this flag, kept). */
   completed: boolean;
+  crossingDone: boolean;
+  upgrades: UpgradeId[];
+  bosses: string[];
   stats: { playTime: number; deaths: number; kills: number; casts: number };
   settings: Settings;
 }
@@ -50,9 +59,13 @@ export const newSave = (): SaveData => ({
   encounters: [],
   puzzles: [],
   lanterns: [],
+  area: 'grove',
   checkpoint: null,
   intro: false,
   completed: false,
+  crossingDone: false,
+  upgrades: [],
+  bosses: [],
   stats: { playTime: 0, deaths: 0, kills: 0, casts: 0 },
   settings: { music: 0.6, sfx: 0.8, shake: true, bindings: structuredClone(DEFAULT_BINDINGS) },
 });
@@ -87,7 +100,10 @@ export function parseSave(raw: string | null): SaveData {
   }
   const num = (v: unknown, d: number, lo = 0, hi = 1) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
   const st = (o.stats ?? {}) as Record<string, unknown>;
-  const cp = o.checkpoint as { x?: unknown; y?: unknown } | null;
+  const cp = o.checkpoint as { x?: unknown; y?: unknown; area?: unknown } | null;
+  // v1 saves (Phase 2) have no area: everything happened in the grove
+  const version = typeof o.v === 'number' ? o.v : 1;
+  const areaOf = (v: unknown): SavedArea => (version >= 2 && v === 'crossing' ? 'crossing' : 'grove');
   return {
     v: SAVE_VERSION,
     owned,
@@ -96,9 +112,13 @@ export function parseSave(raw: string | null): SaveData {
     encounters: strArr(o.encounters),
     puzzles: strArr(o.puzzles),
     lanterns: strArr(o.lanterns),
-    checkpoint: cp && typeof cp.x === 'number' && typeof cp.y === 'number' ? { x: cp.x, y: cp.y } : null,
+    area: areaOf(o.area),
+    checkpoint: cp && typeof cp.x === 'number' && typeof cp.y === 'number' ? { area: areaOf(cp.area), x: cp.x, y: cp.y } : null,
     intro: o.intro === true,
     completed: o.completed === true,
+    crossingDone: o.crossingDone === true,
+    upgrades: strArr(o.upgrades).filter((u): u is UpgradeId => (ALL_UPGRADES as readonly string[]).includes(u)),
+    bosses: strArr(o.bosses),
     stats: {
       playTime: num(st.playTime, 0, 0, 1e9),
       deaths: num(st.deaths, 0, 0, 1e9),

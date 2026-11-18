@@ -5,6 +5,7 @@ import { castEcho } from './echo/caster.ts';
 import { ECHOES, fusionCost } from './echo/data.ts';
 import type { EchoId } from './echo/types.ts';
 import type { Prop } from './props.ts';
+import { upgradeStats, type UpgradeId } from './upgrades.ts';
 import type { World } from './World.ts';
 
 /** How close (px from a prop's edge) the player must be to interact. */
@@ -34,6 +35,10 @@ export class Player extends Actor {
   private castPoseT = 0;
   slots: [EchoId | null, EchoId | null] = [null, null];
   owned = new Set<EchoId>();
+  upgrades = new Set<UpgradeId>();
+  /** Derived from upgrades. */
+  cdMul = 1;
+  regenMul = 1;
   private deadReported = false;
   /** Set by the game layer to freeze control (dialogue, reveal cards). */
   frozen = false;
@@ -55,6 +60,16 @@ export class Player extends Actor {
     return true;
   }
 
+  grantUpgrade(id: UpgradeId): void {
+    this.upgrades.add(id);
+    const s = upgradeStats(this.upgrades);
+    const gained = s.maxHp - this.maxHp;
+    this.maxHp = s.maxHp;
+    this.hp = Math.min(this.maxHp, this.hp + Math.max(0, gained));
+    this.cdMul = s.cdMul;
+    this.regenMul = s.regenMul;
+  }
+
   swapSlots(): void {
     if (this.slots[0] && this.slots[1]) this.slots = [this.slots[1], this.slots[0]];
   }
@@ -74,7 +89,7 @@ export class Player extends Actor {
     if (this.attackBuffer > 0) this.attackBuffer -= DT;
     if (this.actionFacingT > 0) this.actionFacingT -= DT;
     if (this.castPoseT > 0) this.castPoseT -= DT;
-    this.resonance = Math.min(BAL.resonance.max, this.resonance + BAL.resonance.regenPerSec * DT);
+    this.resonance = Math.min(BAL.resonance.max, this.resonance + BAL.resonance.regenPerSec * this.regenMul * DT);
     this.stateT += DT;
 
     if (this.state === 'dead') {
@@ -271,7 +286,7 @@ export class Player extends Actor {
       return;
     }
     this.resonance -= cost;
-    this.echoCd = this.echoCdMax = ECHOES[carrier].cooldown;
+    this.echoCd = this.echoCdMax = ECHOES[carrier].cooldown * this.cdMul;
     this.facing = this.aimAngle;
     this.actionFacingT = 0.3;
     this.castPoseT = 0.22;

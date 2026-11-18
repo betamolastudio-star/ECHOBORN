@@ -839,3 +839,309 @@ body.touch .swap-hint {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ================================================================ Phase 3 */
+
+/* ---------- boss health: a cracked crystal bar under the objective */
+.bossbar {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 60vw);
+  display: none;
+  text-align: center;
+}
+.bossbar.show {
+  display: block;
+  animation: appear 0.4s;
+}
+.boss-name {
+  font-size: 0.85em;
+  color: var(--mist);
+  text-shadow: 0 2px 0 var(--ink);
+  margin-bottom: 3px;
+}
+.boss-track {
+  position: relative;
+  height: 8px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 1px #3a2f3a;
+}
+.boss-track > i {
+  position: absolute;
+  inset: 1px auto 1px 1px;
+  background: linear-gradient(90deg, #c0603a, var(--hearth));
+  transition: width 0.25s;
+}
+.bossbar.phase2 .boss-track > i {
+  background: linear-gradient(90deg, #7a52d6, var(--rift));
+}
+.boss-track > b {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--mist);
+  opacity: 0.6;
+}
+
+/* ---------- discovery toast (never blocks play) */
+.toast {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0.45em 0.8em;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.3s;
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.toast span {
+  display: grid;
+  margin-left: 0.4em;
+}
+.toast b {
+  font-weight: 600;
+}
+.toast small {
+  color: var(--gold);
+  font-size: 0.75em;
+}
+
+/* ---------- area banner */
+.banner {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: clamp(22px, 5vmin, 40px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--mist);
+  text-shadow: 0 3px 0 var(--ink), 0 0 18px rgba(160, 124, 255, 0.6);
+  opacity: 0;
+  pointer-events: none;
+}
+.banner.show {
+  animation: banner 2.8s ease-in-out;
+}
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  20%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.fusion-name.untried span:first-child {
+  color: var(--gold);
+}
+
+/* ---------- codex 2.0 */
+.codex {
+  width: min(860px, 96vw);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.codex-left,
+.codex-right {
+  display: grid;
+  gap: 0.6em;
+  align-content: start;
+  min-width: 0;
+}
+.loadout {
+  margin-bottom: 0;
+}
+.socket-btn small {
+  color: var(--mist-dim);
+}
+.echo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.echo-tile {
+  position: relative;
+  font: inherit;
+  font-size: 0.8em;
+  color: var(--mist);
+  background: var(--ink-2);
+  border: 0;
+  box-shadow: inset 0 -3px 0 var(--c);
+  padding: 0.45em 0.2em 0.5em;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  cursor: pointer;
+  min-height: 52px;
+}
+.echo-tile.focus {
+  background: var(--ink-3);
+  box-shadow: inset 0 -3px 0 var(--c), inset 0 0 0 2px var(--c);
+}
+.echo-tile.locked {
+  color: #5d7480;
+  box-shadow: none;
+  cursor: default;
+}
+.echo-tile em {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-style: normal;
+  font-size: 0.85em;
+  color: var(--gold);
+}
+.echo-tile:focus-visible,
+.cell:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.upgrades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.upgrades span {
+  font-size: 0.75em;
+  padding: 0.15em 0.5em;
+  background: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--gold);
+  color: var(--gold);
+}
+.count {
+  color: var(--gold);
+  font-weight: 400;
+  font-size: 0.85em;
+  margin-left: 0.4em;
+}
+.matrix-help {
+  margin: -0.3em 0 0;
+  font-size: 0.78em;
+  color: var(--mist-dim);
+}
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 2px;
+  max-width: 360px;
+}
+.matrix .mh {
+  display: grid;
+  place-items: center;
+}
+.matrix .mh img {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+}
+.cell {
+  aspect-ratio: 1;
+  min-height: 22px;
+  border: 0;
+  font: inherit;
+  font-size: 0.75em;
+  color: var(--gold);
+  background: var(--ink-2);
+  cursor: pointer;
+  padding: 0;
+}
+.cell.known {
+  background: linear-gradient(135deg, var(--ca) 0 50%, var(--cb) 50% 100%);
+  opacity: 0.85;
+}
+.cell.untried {
+  box-shadow: inset 0 0 0 1px #5a6f7c;
+}
+.cell.locked {
+  background: #16232c;
+  cursor: default;
+}
+.cell.self {
+  background: transparent;
+}
+.cell.on {
+  box-shadow: 0 0 0 2px var(--mist);
+  opacity: 1;
+}
+.fusion-detail {
+  background: var(--ink-2);
+  padding: 0.5em 0.7em;
+  font-size: 0.88em;
+}
+.fusion-detail .pair {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fusion-detail .pair b {
+  margin-left: 0.4em;
+  font-weight: 600;
+}
+.fusion-detail .tag {
+  margin-left: auto;
+  font-size: 0.75em;
+  color: var(--tide);
+}
+.fusion-detail p {
+  margin: 0.3em 0;
+  color: var(--mist-dim);
+}
+.fusion-detail small {
+  color: var(--rift);
+}
+/* short iframes (821x462, 800x450): two compact columns, no long descriptions */
+@media (max-height: 520px) {
+  .codex {
+    gap: 0.6em;
+    padding: 0.6em 0.8em;
+    max-height: 96vh;
+  }
+  .codex .role,
+  .matrix-help {
+    display: none;
+  }
+  .echo-tile {
+    min-height: 40px;
+    padding: 0.25em 0.1em;
+  }
+  .matrix {
+    max-width: 230px;
+  }
+  .cell {
+    min-height: 0;
+  }
+  .matrix .mh img {
+    width: 14px;
+    height: 14px;
+  }
+  .codex .actions .btn {
+    padding: 0.3em 0.9em;
+  }
+}
+/* narrow portrait screens: stack, but keep the matrix compact */
+@media (max-width: 640px) {
+  .codex {
+    grid-template-columns: 1fr;
+  }
+  .matrix {
+    max-width: 300px;
+  }
+}

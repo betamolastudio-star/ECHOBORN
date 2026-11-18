@@ -6,7 +6,7 @@ import type { EchoId } from './echo/types.ts';
 import { Pickup } from './props.ts';
 import type { World } from './World.ts';
 
-export type TeleKind = 'lunge' | 'throw' | 'charge' | 'slam' | null;
+export type TeleKind = 'lunge' | 'throw' | 'charge' | 'slam' | 'phase' | 'beam' | 'fan' | null;
 
 export abstract class Enemy extends Actor {
   readonly team = 'enemy' as const;
@@ -23,6 +23,11 @@ export abstract class Enemy extends Actor {
   tele: TeleKind = null;
   teleP = 0;
   teleAngle = 0;
+  /** Telegraphed destination (Phasemoth reappearance). */
+  teleX = 0;
+  teleY = 0;
+  /** Bosses show a health bar and are announced. */
+  boss: string | null = null;
   /** Takes extra damage while > 0 (stunned). */
   vulnerable = 0;
   private stuckT = 0;

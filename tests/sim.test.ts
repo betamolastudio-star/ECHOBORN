@@ -73,8 +73,8 @@ test('recorder never stores Mirror casts (no recursion)', () => {
   assert.equal(r.snapshot().actions.length, 0);
 });
 
-test('every ordered fusion pair resolves to a name; 12 curated', () => {
-  assert.equal(curatedFusions().length, 12);
+test('every ordered fusion pair resolves to a name; all 56 curated', () => {
+  assert.equal(curatedFusions().length, 56);
   for (const a of ALL_ECHOES) for (const b of ALL_ECHOES) if (a !== b) assert.ok(getFusion(a, b).name.length > 0);
 });
 

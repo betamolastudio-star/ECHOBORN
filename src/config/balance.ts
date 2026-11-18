@@ -59,10 +59,20 @@ export const ECHO_BAL = {
   blink: { cost: 22, cooldown: 0.7, range: 66, iframes: 0.14, passDamage: 1 },
   pulse: { cost: 34, cooldown: 1.1, radius: 50, expand: 0.24, damage: 1, knock: 210 },
   mirror: { cost: 48, cooldown: 2.4 },
+  thorn: { cost: 30, cooldown: 1.2, range: 64, cells: 5, spacing: 9, cellR: 6, life: 4, dmg: 0.7, tickEvery: 0.5 },
+  anchor: { cost: 24, cooldown: 0.9, range: 120, speed: 380, root: 1.6, heavySlow: 2.2, stake: 2.5, stakeR: 26, hold: 5 },
+  orbit: { cost: 36, cooldown: 2.2, cores: 2, radius: 19, spin: 5.2, life: 5, dmg: 0.7, icd: 0.5 },
+  recall: { cost: 26, cooldown: 0.8, range: 100, speed: 330, dmg: 1, pause: 0.1 },
   payload: {
     ember: { radius: 17, damage: 1.5, delay: 0.28, knock: 90 },
     pulse: { radius: 26, knock: 150, damage: 0.5 },
     mirror: { radius: 22, damage: 1, delay: 0.3 },
     blink: { delay: 0.08 },
+    thorn: { cells: 3, cellR: 7, life: 3, dmg: 0.5, slow: true },
+    anchor: { root: 0.9, fieldR: 24, field: 2.5, pull: 18 },
+    orbit: { radius: 15, life: 3, dmg: 0.5 },
+    recall: { yank: 220, rewindDelay: 0.8, rewindPower: 0.6 },
   },
+  /** Hard caps on simultaneous entities, per family. The oldest is retired when a cap is exceeded. */
+  caps: { zone: 10, orbit: 3, temporal: 3, phantom: 6, total: 220 },
 } as const;

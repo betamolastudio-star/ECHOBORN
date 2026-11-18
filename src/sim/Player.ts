@@ -333,6 +333,7 @@ export class Player extends Actor {
     // The player body stays in the world in a "dead" state until the game layer respawns it.
     this.dead = true;
     this.enter('dead');
+    world.cancelPlayerEffects();
     this.iframes = 99;
     world.shake(5, 0.3);
     world.sfx('death');

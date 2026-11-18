@@ -314,6 +314,10 @@ export class GameScene extends Phaser.Scene {
       blink: 'Order matters. {swap} puts Blink first: then {echo} steps toward your aim, even across fracture gaps.',
       pulse: 'Pulse shoves heavy things. That boulder would fit the plate by the gate.',
       mirror: 'With Mirror first, the faint trail shows what your double will replay. Wait on one plate, walk to the other, then cast.',
+      thorn: 'Thorn first raises a wall that enemies and crystal shots cannot pass. Soil sockets hold down when roots grow on them.',
+      anchor: 'Anchor first fires a chain: it roots the first enemy it bites, and stops drifting slabs dead.',
+      orbit: 'Orbit first gives you two cores that strike enemies and swat bombs and shards out of the air.',
+      recall: 'Recall first throws a disc that flies back along its own path. It also returns fallen things to where they were.',
     };
     ui.hint(tips[id], 9000);
   }

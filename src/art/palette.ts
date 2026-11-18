@@ -70,6 +70,10 @@ export const PAL = {
   blink: 0x7fd8ff,
   pulse: 0x63d2c0,
   mirror: 0xc7a4ff,
+  thorn: 0x8fcf5a,
+  anchor: 0xe8cf7e,
+  orbit: 0x9fe8ff,
+  recall: 0xffb3d9,
   gold: 0xe8cf7e,
 
   // hero

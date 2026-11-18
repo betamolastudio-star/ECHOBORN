@@ -1,7 +1,9 @@
 import { DT, TICK_RATE } from '../config/balance.ts';
 import { angleDiff, dist2, Rng } from '../core/math.ts';
 import type { Actor, Hit } from './Actor.ts';
+import { ECHO_BAL } from '../config/balance.ts';
 import type { Effect } from './echo/effects.ts';
+import { Zone, OrbitGroup } from './echo/prims.ts';
 import { Recorder } from './echo/Recorder.ts';
 import type { Enemy } from './enemies.ts';
 import type { InputState } from './input.ts';
@@ -31,6 +33,15 @@ export type Fx =
   | { t: 'plate'; x: number; y: number; on: boolean }
   | { t: 'heal'; x: number; y: number }
   | { t: 'rift'; x: number; y: number }
+  | { t: 'rewind'; x: number; y: number }
+  | { t: 'rewindMark'; x: number; y: number; delay: number }
+  | { t: 'dash'; x0: number; y0: number; x1: number; y1: number }
+  | { t: 'beam'; x0: number; y0: number; x1: number; y1: number }
+  | { t: 'attune'; x: number; y: number; cat: string }
+  | { t: 'roots'; x: number; y: number; r: number }
+  | { t: 'fall'; x: number; y: number }
+  | { t: 'bossIntro'; name: string }
+  | { t: 'upgrade'; x: number; y: number }
   | { t: 'shake'; amount: number; dur: number }
   | { t: 'sfx'; id: string; x?: number; y?: number };
 
@@ -138,15 +149,16 @@ export class World {
     const sx = dx / steps;
     const sy = dy / steps;
     for (let i = 0; i < steps; i++) {
+      const zoned = a.team === 'enemy' && !this.zoneBlocks(a.x, a.y, hs);
       if (sx !== 0) {
-        if (this.isFree(a.x + sx, a.y, hs, a.collideMask)) a.x += sx;
+        if (this.isFree(a.x + sx, a.y, hs, a.collideMask) && !(zoned && this.zoneBlocks(a.x + sx, a.y, hs))) a.x += sx;
         else {
           blocked = true;
           a.kvx = 0;
         }
       }
       if (sy !== 0) {
-        if (this.isFree(a.x, a.y + sy, hs, a.collideMask)) a.y += sy;
+        if (this.isFree(a.x, a.y + sy, hs, a.collideMask) && !(zoned && this.zoneBlocks(a.x, a.y + sy, hs))) a.y += sy;
         else {
           blocked = true;
           a.kvy = 0;
@@ -290,8 +302,33 @@ export class World {
 
   // ---------- registration ----------
 
+  /**
+   * Adds an effect, enforcing the per-family caps (oldest retires first) and a hard
+   * total ceiling, so spamming powers can never flood the world.
+   */
   addEffect(e: Effect): void {
     this.effects.push(e);
+    const caps = ECHO_BAL.caps;
+    if (e.capKey) {
+      const same = this.effects.filter((x) => x.capKey === e.capKey && !x.dead);
+      const over = same.length - caps[e.capKey];
+      for (let i = 0; i < over; i++) retire(same[i]);
+    }
+    if (this.effects.length > caps.total) {
+      const victim = this.effects.find((x) => !x.dead && !x.hostile && x !== e);
+      if (victim) retire(victim);
+    }
+  }
+
+  /** Enemies cannot walk into blocking zones (Thorn walls); they can always walk out. */
+  zoneBlocks(x: number, y: number, hs: number): boolean {
+    for (const e of this.effects) if (e instanceof Zone && e.blocksAt(x, y, hs)) return true;
+    return false;
+  }
+
+  /** Powers anchored to the player vanish when the player falls. */
+  cancelPlayerEffects(): void {
+    for (const e of this.effects) if (e.cancelOnDeath) e.dead = true;
   }
   addEnemy(e: Enemy): void {
     this.enemies.push(e);
@@ -314,4 +351,10 @@ export class World {
   sfx(id: string, x?: number, y?: number): void {
     this.fx.push({ t: 'sfx', id, x, y });
   }
+}
+
+/** Retires an effect early; lasting powers still resolve their end so infusions stay consistent. */
+function retire(e: Effect): void {
+  if (e instanceof Zone || e instanceof OrbitGroup) e.finish();
+  else e.dead = true;
 }

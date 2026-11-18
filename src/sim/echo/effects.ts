@@ -4,6 +4,7 @@ import { newId, type Actor, type Hit, type Team } from '../Actor.ts';
 import type { World } from '../World.ts';
 import type { FusionCtx } from './caster.ts';
 import type { RecAction, RecFrame, Recording } from './Recorder.ts';
+import type { EchoId } from './types.ts';
 
 /** Anything time-based that lives in the world: echo powers, blasts, enemy bombs. */
 export abstract class Effect {
@@ -13,7 +14,19 @@ export abstract class Effect {
   x = 0;
   y = 0;
   t = 0;
+  /** Family used for simultaneous-entity caps (see ECHO_BAL.caps). */
+  capKey: 'zone' | 'orbit' | 'temporal' | 'phantom' | null = null;
+  /** Removed immediately when the player falls (powers anchored to the player). */
+  cancelOnDeath = false;
+  /** Enemy projectiles that Orbit cores and Thorn walls can stop. */
+  hostile = false;
   abstract update(world: World): void;
+  /** Called when an Orbit core or a Thorn wall stops a hostile projectile. */
+  intercept(world: World): void {
+    this.dead = true;
+    world.fx.push({ t: 'tink', x: this.x, y: this.y });
+    world.sfx('tink', this.x, this.y);
+  }
 }
 
 // ---------------------------------------------------------------- blasts
@@ -192,6 +205,7 @@ export class Wave extends Effect {
 
 export class Phantom extends Effect {
   readonly kind = 'phantom';
+  capKey = 'phantom' as const;
   private readonly delay: number;
   private readonly radius: number;
   private readonly dmg: number;
@@ -211,7 +225,7 @@ export class Phantom extends Effect {
       this.struck = true;
       world.fx.push({ t: 'phantom', x: this.x, y: this.y });
       world.sfx('phantom', this.x, this.y);
-      world.areaHit(this.x, this.y, this.radius, { dmg: this.dmg, team: 'player', sx: this.x, sy: this.y, knock: 100, tags: ['blade'], stop: BAL.hitstop.light });
+      world.areaHit(this.x, this.y, this.radius, { dmg: this.dmg, team: 'player', sx: this.x, sy: this.y, knock: 100, tags: ['blade', 'phantom'], stop: BAL.hitstop.light });
     }
     if (this.t >= this.delay + 0.3) this.dead = true;
   }
@@ -246,6 +260,7 @@ export class PullTeleport extends Effect {
 
 export class Ghost extends Effect {
   readonly kind = 'ghost';
+  capKey = 'temporal' as const;
   readonly rec: Recording;
   facing = 0;
   pose = 'idle';
@@ -276,7 +291,7 @@ export class Ghost extends Effect {
   update(world: World): void {
     if (this.t === 0) {
       world.fx.push({ t: 'spawn', x: this.x, y: this.y });
-      this.ctx.emit(world, 'start', this.x, this.y);
+      this.ctx.emit(world, 'start', this.x, this.y, undefined, () => (this.dead ? null : this));
     }
     this.t += DT;
     const replayTick = this.t * TICK_RATE * BAL.recording.replaySpeed;
@@ -313,9 +328,9 @@ export class Ghost extends Effect {
     } else if (a.kind === 'cast') {
       // Recorded casts come back as weaker, infusion-less versions. Movement casts are
       // already part of the recorded path.
-      if (a.carrier === 'ember' || a.carrier === 'pulse') {
+      if (REPLAYABLE.has(a.carrier)) {
         world.fx.push({ t: 'cast', x: this.x, y: this.y, color: '#c7a4ff' });
-        castReplay(world, a.carrier, this.x, this.y, a.tx, a.ty, 0.5 * this.power);
+        castReplay(world, a.carrier, this.x, this.y, a.tx, a.ty, a.angle, 0.5 * this.power);
       }
     }
   }
@@ -333,7 +348,7 @@ export class Ghost extends Effect {
         sy: this.y,
         knock: A.knock[s.step],
         stop: BAL.hitstop.light,
-        tags: ['blade'],
+        tags: ['blade', 'ghost'],
       };
       world.arcHit(this.x, this.y - 2, s.angle, A.range[s.step], A.arc[s.step], hit, this.swingHits, (t) => this.ctx.emit(world, 'hit', t.x, t.y, t));
     } else {
@@ -343,7 +358,9 @@ export class Ghost extends Effect {
 }
 
 /** Set by caster.ts to avoid a circular import at module-evaluation time. */
-let castReplay: (world: World, carrier: 'ember' | 'pulse', x: number, y: number, tx: number, ty: number, power: number) => void = () => {};
+/** Recorded casts a Mirror double re-performs. Blink and Orbit are part of the path or the player; Mirror never recurses. */
+export const REPLAYABLE: ReadonlySet<EchoId> = new Set<EchoId>(['ember', 'pulse', 'thorn', 'anchor', 'recall']);
+let castReplay: (world: World, carrier: EchoId, x: number, y: number, tx: number, ty: number, angle: number, power: number) => void = () => {};
 export const setReplayCaster = (fn: typeof castReplay): void => {
   castReplay = fn;
 };
@@ -353,6 +370,7 @@ export const setReplayCaster = (fn: typeof castReplay): void => {
 /** Lobbed by Emberlings: a visible ground marker, then a burst. Pulse can send it back. */
 export class EnemyBomb extends Effect {
   readonly kind = 'bomb';
+  hostile = true;
   sx: number;
   sy: number;
   tx: number;
@@ -383,6 +401,7 @@ export class EnemyBomb extends Effect {
   reflect(world: World): void {
     // send it back toward where it came from, now hurting enemies
     this.reflected = true;
+    this.hostile = false;
     this.sx = this.x;
     this.sy = this.y;
     const ox = this.tx;
@@ -404,6 +423,7 @@ export class EnemyBomb extends Effect {
       if (k >= 1) {
         this.landed = true;
         this.t = 0;
+        this.hostile = false; // on the ground it can no longer be swatted
       }
       return;
     }

@@ -1,5 +1,5 @@
 import { hash2 } from '../core/math.ts';
-import type { EchoId } from '../sim/echo/types.ts';
+import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { PAL } from './palette.ts';
 import { mix, PC, type Col } from './pc.ts';
 
@@ -40,7 +40,7 @@ export class Packer {
   }
 }
 
-const echoCol: Record<EchoId, Col> = { ember: PAL.ember, blink: PAL.blink, pulse: PAL.pulse, mirror: PAL.mirror };
+export const echoCol: Record<EchoId, Col> = { ember: PAL.ember, blink: PAL.blink, pulse: PAL.pulse, mirror: PAL.mirror, thorn: PAL.thorn, anchor: PAL.anchor, orbit: PAL.orbit, recall: PAL.recall };
 
 /** 12x12 echo glyphs; also used (scaled) in the UI. */
 export function drawGlyph(pc: PC, id: EchoId, x: number, y: number, c: Col = echoCol[id], hi: Col = PAL.white): void {
@@ -81,6 +81,47 @@ export function drawGlyph(pc: PC, id: EchoId, x: number, y: number, c: Col = ech
         pc.px(x + 7 + i, y + 9 - i, hi);
       }
       pc.rect(x + 5, y + 2, 2, 8, mix(c, hi, 0.5));
+      break;
+    case 'thorn':
+      // a curling stem with thorns
+      for (let i = 0; i < 9; i++) pc.px(x + 2 + i, y + 10 - i, c);
+      for (let i = 0; i < 8; i++) pc.px(x + 3 + i, y + 10 - i, mix(c, PAL.outline, 0.3));
+      for (const [tx, ty] of [[3, 6], [6, 3], [8, 7], [5, 9], [10, 4]] as [number, number][]) pc.px(x + tx, y + ty, hi);
+      pc.px(x + 10, y + 1, hi);
+      break;
+    case 'anchor':
+      pc.rect(x + 5, y + 2, 2, 8, c);
+      pc.rect(x + 3, y + 3, 6, 1, c);
+      pc.rect(x + 4, y + 0, 4, 2, hi);
+      pc.px(x + 5, y + 1, PAL.outline);
+      for (let i = 0; i < 4; i++) {
+        pc.px(x + 1 + i, y + 7 + Math.min(i, 2), c);
+        pc.px(x + 10 - i, y + 7 + Math.min(i, 2), c);
+      }
+      pc.rect(x + 4, y + 10, 4, 1, hi);
+      pc.px(x + 1, y + 6, hi);
+      pc.px(x + 10, y + 6, hi);
+      break;
+    case 'orbit':
+      pc.rect(x + 5, y + 5, 2, 2, hi);
+      for (let a = 0; a < 20; a++) {
+        const t = (a / 20) * Math.PI * 2;
+        pc.px(Math.round(x + 5.5 + Math.cos(t) * 5), Math.round(y + 5.5 + Math.sin(t) * 2.6), c);
+      }
+      pc.rect(x + 9, y + 2, 2, 2, hi);
+      pc.px(x + 1, y + 8, c);
+      break;
+    case 'recall':
+      // a circle that turns back on itself
+      for (let a = 0; a < 18; a++) {
+        const t = -0.6 + (a / 18) * Math.PI * 1.6;
+        pc.px(Math.round(x + 5.5 + Math.cos(t) * 4.5), Math.round(y + 5.5 + Math.sin(t) * 4.5), c);
+      }
+      pc.px(x + 9, y + 1, hi);
+      pc.px(x + 10, y + 2, hi);
+      pc.px(x + 8, y + 2, hi);
+      pc.px(x + 9, y + 3, hi);
+      pc.rect(x + 5, y + 5, 2, 2, hi);
       break;
   }
 }
@@ -205,7 +246,7 @@ export function buildProps(): Sheet {
     pc.rect(1, 12, 3, 3, PAL.moss);
   });
 
-  for (const id of ['ember', 'blink', 'pulse', 'mirror'] as EchoId[]) {
+  for (const id of ALL_ECHOES) {
     p.add(`orb_${id}`, 16, 16, (pc) => {
       pc.ellipse(8, 8, 7.5, 7.5, mix(echoCol[id], PAL.ink, 0.55));
       pc.ellipse(8, 8, 6.2, 6.2, mix(echoCol[id], PAL.ink, 0.3));

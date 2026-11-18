@@ -1,4 +1,4 @@
-import type { EchoId } from '../sim/echo/types.ts';
+import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 
 export const SAVE_VERSION = 1;
 
@@ -57,7 +57,7 @@ export const newSave = (): SaveData => ({
   settings: { music: 0.6, sfx: 0.8, shake: true, bindings: structuredClone(DEFAULT_BINDINGS) },
 });
 
-const ECHO_IDS = new Set(['ember', 'blink', 'pulse', 'mirror']);
+const ECHO_IDS = new Set<string>(ALL_ECHOES);
 const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
 /**

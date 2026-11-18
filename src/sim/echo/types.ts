@@ -1,18 +1,22 @@
-export type EchoId = 'ember' | 'blink' | 'pulse' | 'mirror';
+export type EchoId = 'ember' | 'blink' | 'pulse' | 'mirror' | 'thorn' | 'anchor' | 'orbit' | 'recall';
 
-export const ALL_ECHOES: readonly EchoId[] = ['ember', 'blink', 'pulse', 'mirror'];
+export const ALL_ECHOES: readonly EchoId[] = ['ember', 'blink', 'pulse', 'mirror', 'thorn', 'anchor', 'orbit', 'recall'];
 
 /**
  * Events a carrier (slot 1) emits while it runs. The infusion (slot 2) reacts to the
  * events it accepts.
- *  - start:  the moment/point the power begins (Blink departure, Mirror spawn)
- *  - impact: the power reaches its target point (seed lands, first enemy struck)
+ *  - start:  the moment/point the power begins (Blink departure, Mirror spawn, Thorn eruption)
+ *  - impact: the power reaches its target point (first enemy struck, Recall turning point)
  *  - hit:    an enemy is damaged by the carrier (position = that enemy)
- *  - end:    the power resolves (explosion, arrival, the double fades)
+ *  - tick:   a periodic pulse of a lasting power (Thorn wall, Orbit cores)
+ *  - end:    the power resolves (explosion, arrival, the double fades, the wall withers)
  */
-export type EchoEvent = 'start' | 'impact' | 'hit' | 'end';
+export type EchoEvent = 'start' | 'impact' | 'hit' | 'tick' | 'end';
 
 export type Rarity = 'common' | 'rare' | 'mythic';
+
+/** Families the Echo Warden can attune to. */
+export type EchoCategory = 'flame' | 'force' | 'space' | 'time';
 
 export interface EchoInfo {
   id: EchoId;
@@ -26,6 +30,7 @@ export interface EchoInfo {
   /** Short codex lore line. */
   lore: string;
   rarity: Rarity;
+  category: EchoCategory;
   color: string;
   cost: number;
   cooldown: number;
@@ -41,4 +46,8 @@ export interface FusionInfo {
   infusion: EchoId;
   name: string;
   text: string;
+  /** What the fusion is good at, for the Codex and the balance table. */
+  role: FusionRole;
 }
+
+export type FusionRole = 'damage' | 'control' | 'mobility' | 'defense' | 'utility';

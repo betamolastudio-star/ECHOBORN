@@ -4,33 +4,134 @@ import { F_BLINK, F_WALK } from '../TileMap.ts';
 import type { World } from '../World.ts';
 import { ECHOES } from './data.ts';
 import { Blast, EmberSeed, Ghost, Phantom, PullTeleport, Wave, setReplayCaster } from './effects.ts';
+import {
+  AnchorBolt,
+  OrbitGroup,
+  RecallDisc,
+  Rewind,
+  Tether,
+  Zone,
+  echoDash,
+  lineCells,
+  patchCells,
+  root,
+  spiralCells,
+  wallCells,
+  yank,
+  type Host,
+} from './prims.ts';
 import type { Recording } from './Recorder.ts';
 import type { EchoEvent, EchoId } from './types.ts';
 
+// =====================================================================================
+// Infusion responses: data, not code. Each infusion maps the events it hears to one
+// primitive. Primitives are implemented once in PRIMS below.
+// =====================================================================================
+
+export type Prim =
+  | { k: 'blast'; r: number; dmg: number; delay: number }
+  | { k: 'wave'; r: number }
+  | { k: 'phantom' }
+  | { k: 'teleport' }
+  | { k: 'patch'; n: number; r: number; life: number }
+  | { k: 'spiral' }
+  | { k: 'root'; dur: number }
+  | { k: 'snare'; r: number; life: number; pull: number }
+  | { k: 'core' }
+  | { k: 'well' }
+  | { k: 'yank' }
+  | { k: 'rewind' };
+
+type Responses = Partial<Record<EchoEvent, Prim>>;
+
+const P = ECHO_BAL.payload;
+const EMBER_BLAST: Prim = { k: 'blast', r: P.ember.radius, dmg: P.ember.damage, delay: P.ember.delay };
+const WAVE: Prim = { k: 'wave', r: P.pulse.radius };
+const PATCH: Prim = { k: 'patch', n: P.thorn.cells, r: P.thorn.cellR, life: P.thorn.life };
+
+export const RESPONSES: Record<EchoId, Responses> = {
+  ember: { start: EMBER_BLAST, impact: EMBER_BLAST, hit: EMBER_BLAST, end: EMBER_BLAST, tick: { k: 'blast', r: 12, dmg: 1, delay: 0.2 } },
+  blink: { impact: { k: 'teleport' }, end: { k: 'teleport' } },
+  pulse: { start: WAVE, impact: WAVE, end: WAVE, tick: { k: 'wave', r: 20 } },
+  mirror: { start: { k: 'phantom' }, impact: { k: 'phantom' }, end: { k: 'phantom' }, tick: { k: 'phantom' } },
+  thorn: { start: PATCH, impact: PATCH, end: PATCH, hit: { k: 'patch', n: 1, r: 9, life: 2.5 }, tick: { k: 'patch', n: 1, r: 8, life: 2 } },
+  anchor: {
+    impact: { k: 'root', dur: P.anchor.root },
+    hit: { k: 'root', dur: P.anchor.root },
+    end: { k: 'snare', r: P.anchor.fieldR, life: P.anchor.field, pull: 0 },
+    tick: { k: 'snare', r: 16, life: 1.5, pull: 0 },
+  },
+  orbit: { start: { k: 'core' }, impact: { k: 'core' }, hit: { k: 'core' }, end: { k: 'core' } },
+  recall: { hit: { k: 'yank' }, impact: { k: 'yank' }, end: { k: 'rewind' } },
+};
+
 /**
- * Routes the events of one cast's carrier to its infusion, enforcing the rules in
- * the GDD: `end` always fires once; other events share `maxTriggers`; movement
- * infusions fire at most once.
+ * Per-pair adjustments. Kept deliberately small: most pairs are distinct purely by
+ * composition. An override can narrow the events heard, swap a response, or replace
+ * the carrier entirely (`cast`).
  */
+interface PairOverride {
+  accepts?: readonly EchoEvent[];
+  responses?: Responses;
+  cast?: (world: World, ctx: FusionCtx, s: CastSpec) => void;
+}
+
+export const PAIR_OVERRIDES: Record<string, PairOverride> = {
+  'thorn>blink': { cast: (w, ctx, s) => castBriarGate(w, ctx, s) },
+  'blink>thorn': { accepts: ['start'], responses: { start: { k: 'spiral' } } },
+  'recall>ember': { accepts: ['impact', 'end'] },
+  'ember>recall': { accepts: ['end'] },
+  'anchor>orbit': { accepts: ['impact'], responses: { impact: { k: 'well' } } },
+  'recall>orbit': { accepts: ['impact', 'end'] },
+  'recall>pulse': { accepts: ['impact', 'end'] },
+  'recall>mirror': { accepts: ['impact', 'end'] },
+};
+
+// =====================================================================================
+// FusionCtx: routes one cast's events to its infusion.
+// Rules: `end` fires once; other events share maxTriggers; movement infusions fire once.
+// =====================================================================================
+
+export interface EventInfo {
+  ev: EchoEvent;
+  x: number;
+  y: number;
+  scale: number;
+  target?: Actor;
+  follow?: Host;
+}
+
 export class FusionCtx {
   private used = 0;
   private endUsed = false;
   private moved = false;
+  readonly carrier: EchoId | null;
   readonly infusion: EchoId | null;
   readonly power: number;
+  /** Where (and toward where) the cast happened: Recall drags things back here. */
+  readonly ox: number;
+  readonly oy: number;
+  readonly angle: number;
+  private readonly override: PairOverride | undefined;
   /** Debug/test log of resolved infusion triggers. */
   readonly log: { ev: EchoEvent; x: number; y: number }[] = [];
 
-  constructor(infusion: EchoId | null, power: number) {
+  constructor(infusion: EchoId | null, power: number, carrier: EchoId | null = null, ox = 0, oy = 0, angle = 0) {
     this.infusion = infusion;
     this.power = power;
+    this.carrier = carrier;
+    this.ox = ox;
+    this.oy = oy;
+    this.angle = angle;
+    this.override = carrier && infusion ? PAIR_OVERRIDES[`${carrier}>${infusion}`] : undefined;
   }
 
-  emit(world: World, ev: EchoEvent, x: number, y: number, target?: Actor): void {
+  emit(world: World, ev: EchoEvent, x: number, y: number, target?: Actor, follow?: Host): void {
     const id = this.infusion;
     if (!id) return;
     const info = ECHOES[id];
-    if (!info.accepts.includes(ev)) return;
+    const accepts = this.override?.accepts ?? info.accepts;
+    if (!accepts.includes(ev)) return;
     if (ev === 'end') {
       if (this.endUsed) return;
       this.endUsed = true;
@@ -42,22 +143,27 @@ export class FusionCtx {
       if (this.moved) return;
       this.moved = true;
     }
+    const prim = this.override?.responses?.[ev] ?? RESPONSES[id][ev];
+    if (!prim) return;
     this.log.push({ ev, x, y });
-    applyInfusion(world, id, x, y, this.power, ev === 'hit' ? 0.85 : 1, target);
+    runPrim(world, this, prim, { ev, x, y, scale: ev === 'hit' ? 0.85 : 1, target, follow });
   }
 }
 
-function applyInfusion(world: World, id: EchoId, x: number, y: number, power: number, scale: number, target?: Actor): void {
-  const P = ECHO_BAL.payload;
-  switch (id) {
-    case 'ember':
+const targetAlive = (a: Actor | undefined): a is Actor => !!a && !a.dead && !(a as { removed?: boolean }).removed;
+
+function runPrim(world: World, ctx: FusionCtx, prim: Prim, e: EventInfo): void {
+  const power = ctx.power;
+  const { x, y, scale, target } = e;
+  switch (prim.k) {
+    case 'blast':
       world.addEffect(
         new Blast({
           x,
           y,
-          delay: P.ember.delay,
-          radius: P.ember.radius * scale,
-          dmg: P.ember.damage * power * scale,
+          delay: prim.delay,
+          radius: prim.r * scale,
+          dmg: prim.dmg * power * scale,
           knock: P.ember.knock,
           team: 'player',
           tags: ['fire'],
@@ -66,20 +172,140 @@ function applyInfusion(world: World, id: EchoId, x: number, y: number, power: nu
           marker: 'ember',
         }),
       );
-      break;
-    case 'pulse':
-      world.addEffect(
-        new Wave({ x, y, radius: P.pulse.radius * scale, expand: 0.16, dmg: P.pulse.damage * power, knock: P.pulse.knock, team: 'player', reflect: true }),
-      );
-      break;
-    case 'mirror':
+      return;
+    case 'wave':
+      world.addEffect(new Wave({ x, y, radius: prim.r * scale, expand: 0.16, dmg: P.pulse.damage * power, knock: P.pulse.knock, team: 'player', reflect: true }));
+      return;
+    case 'phantom':
       world.addEffect(new Phantom(x, y, power, scale));
-      break;
-    case 'blink':
+      return;
+    case 'teleport':
       world.addEffect(new PullTeleport(x, y));
-      break;
+      return;
+    case 'patch': {
+      const px = targetAlive(target) ? target.x : x;
+      const py = targetAlive(target) ? target.y : y;
+      world.addEffect(new Zone({ cells: patchCells(px, py, prim.n, prim.r * scale), life: prim.life, dmg: P.thorn.dmg * power, tickEvery: 0.5, slow: true, pull: 0, blocks: false, style: 'thorn' }));
+      world.sfx('thornSmall', px, py);
+      return;
+    }
+    case 'spiral':
+      world.addEffect(new Zone({ cells: spiralCells(x, y, 11, 32, 6), life: 3, dmg: 1 * power, tickEvery: 0.4, slow: true, pull: 0, blocks: false, style: 'thorn', grow: 0.35 }));
+      world.sfx('thorn', x, y);
+      return;
+    case 'root':
+      if (targetAlive(target)) {
+        root(target, prim.dur);
+        world.addEffect(new Tether(target.x, target.y + 4, target, prim.dur, () => {}));
+        world.sfx('chain', target.x, target.y);
+      } else {
+        runPrim(world, ctx, { k: 'snare', r: P.anchor.fieldR, life: P.anchor.field, pull: 0 }, e);
+      }
+      return;
+    case 'snare':
+      world.addEffect(new Zone({ cells: [{ x, y, r: prim.r * scale }], life: prim.life, dmg: 0, tickEvery: 1, slow: true, pull: prim.pull, blocks: false, style: 'snare' }));
+      return;
+    case 'core':
+    case 'well': {
+      const host = coreHost(world, e);
+      const well = prim.k === 'well';
+      world.addEffect(
+        new OrbitGroup({
+          host: host.fn,
+          onPlayer: host.player,
+          cores: well ? 2 : 1,
+          radius: well ? 16 : P.orbit.radius,
+          spin: well ? 3.5 : 6,
+          life: well ? 3.5 : P.orbit.life,
+          dmg: P.orbit.dmg * power,
+          icd: 0.5,
+          well: well ? { r: 44, pull: 34 } : undefined,
+        }),
+      );
+      world.sfx('orbitSmall', x, y);
+      return;
+    }
+    case 'yank':
+      if (targetAlive(target)) {
+        yank(target, ctx.ox, ctx.oy, P.recall.yank);
+        world.fx.push({ t: 'rewind', x: target.x, y: target.y });
+      }
+      return;
+    case 'rewind': {
+      const carrier = ctx.carrier;
+      if (!carrier) return;
+      world.fx.push({ t: 'rewindMark', x, y, delay: P.recall.rewindDelay });
+      world.addEffect(new Rewind(x, y, P.recall.rewindDelay, () => ECHO_OF[carrier](world, ctx, x, y, power * P.recall.rewindPower)));
+      return;
+    }
   }
 }
+
+/** Where an infusion core orbits: the struck enemy, a followed host (the Mirror double), the player, or the point. */
+function coreHost(world: World, e: EventInfo): { fn: Host; player: boolean } {
+  if (targetAlive(e.target)) {
+    const t = e.target;
+    let last = { x: t.x, y: t.y };
+    return {
+      player: false,
+      fn: () => {
+        if (targetAlive(t)) last = { x: t.x, y: t.y };
+        return last;
+      },
+    };
+  }
+  if (e.follow) {
+    const f = e.follow;
+    let last = { x: e.x, y: e.y };
+    return {
+      player: false,
+      fn: () => {
+        const p = f();
+        if (p) last = { x: p.x, y: p.y };
+        return last;
+      },
+    };
+  }
+  const p = world.player;
+  if (Math.hypot(p.x - e.x, p.y - e.y) < 12) return { player: true, fn: () => (p.state === 'dead' ? null : p) };
+  const pt = { x: e.x, y: e.y };
+  return { player: false, fn: () => pt };
+}
+
+// =====================================================================================
+// "Echo of" a power: what Recall re-performs where a power ended.
+// =====================================================================================
+
+type EchoOf = (world: World, ctx: FusionCtx, x: number, y: number, power: number) => void;
+
+export const ECHO_OF: Record<EchoId, EchoOf> = {
+  ember: (w, _c, x, y, p) => w.addEffect(new Blast({ x, y, delay: 0, radius: 24, dmg: ECHO_BAL.ember.damage * p, knock: 120, team: 'player', tags: ['fire'] })),
+  blink: (w, c, x, y, p) => {
+    echoDash(w, x, y, c.ox, c.oy, 1.2 * p);
+    w.sfx('blink', x, y);
+  },
+  pulse: (w, _c, x, y, p) => w.addEffect(new Wave({ x, y, radius: 36, expand: 0.2, dmg: ECHO_BAL.pulse.damage * p, knock: ECHO_BAL.pulse.knock, team: 'player', reflect: true })),
+  mirror: (w, _c, x, y, p) => w.addEffect(new Phantom(x, y, p, 1.2)),
+  thorn: (w, c, x, y, p) => {
+    const T = ECHO_BAL.thorn;
+    w.addEffect(new Zone({ cells: wallCells(x, y, c.angle, T.cells, T.spacing, T.cellR), life: T.life * 0.75, dmg: T.dmg * p, tickEvery: T.tickEvery, slow: false, pull: 0, blocks: true, style: 'thorn' }));
+    w.sfx('thorn', x, y);
+  },
+  anchor: (w, _c, x, y) => {
+    w.addEffect(new Zone({ cells: [{ x, y, r: 30 }], life: 2, dmg: 0, tickEvery: 1, slow: true, pull: 20, blocks: false, style: 'snare' }));
+    for (const e of w.enemies) if (!e.dead && e.active && Math.hypot(e.x - x, e.y - y) < 30) root(e, 0.6);
+    w.sfx('chain', x, y);
+  },
+  orbit: (w, _c, x, y, p) => {
+    const pt = { x, y };
+    w.addEffect(new OrbitGroup({ host: () => pt, onPlayer: false, cores: 2, radius: 16, spin: 6, life: 2.5, dmg: ECHO_BAL.orbit.dmg * p, icd: 0.5 }));
+  },
+  recall: () => {},
+};
+
+// =====================================================================================
+// Carriers
+// =====================================================================================
 
 export interface CastSpec {
   carrier: EchoId;
@@ -93,49 +319,55 @@ export interface CastSpec {
   replay: boolean;
 }
 
-/** Entry point: runs the carrier and wires its events to the infusion. */
+type Carrier = (world: World, ctx: FusionCtx, s: CastSpec) => void;
+
+export const CARRIERS: Record<EchoId, Carrier> = {
+  ember: (w, ctx, s) => castEmber(w, ctx, s.x, s.y, s.tx, s.ty, s.power),
+  blink: (w, ctx, s) => castBlink(w, ctx, s.angle, s.power),
+  pulse: (w, ctx, s) => castPulse(w, ctx, s.x, s.y, s.power),
+  mirror: (w, ctx, s) => castMirror(w, ctx, s.power),
+  thorn: (w, ctx, s) => castThorn(w, ctx, s),
+  anchor: (w, ctx, s) => castAnchor(w, ctx, s),
+  orbit: (w, ctx, s) => castOrbit(w, ctx, s),
+  recall: (w, ctx, s) => castRecall(w, ctx, s),
+};
+
+/** Entry point: runs the carrier (or a pair override) and wires its events to the infusion. */
 export function castEcho(world: World, s: CastSpec): FusionCtx {
-  const ctx = new FusionCtx(s.infusion, s.power);
-  switch (s.carrier) {
-    case 'ember':
-      castEmber(world, ctx, s.x, s.y, s.tx, s.ty, s.power);
-      break;
-    case 'pulse':
-      castPulse(world, ctx, s.x, s.y, s.power);
-      break;
-    case 'blink':
-      castBlink(world, ctx, s.angle, s.power);
-      break;
-    case 'mirror':
-      castMirror(world, ctx, s.power);
-      break;
-  }
+  const ctx = new FusionCtx(s.infusion, s.power, s.carrier, s.x, s.y, s.angle);
+  const override = s.infusion ? PAIR_OVERRIDES[`${s.carrier}>${s.infusion}`] : undefined;
+  if (override?.cast) override.cast(world, ctx, s);
+  else CARRIERS[s.carrier](world, ctx, s);
   return ctx;
 }
 
-function castEmber(world: World, ctx: FusionCtx, x: number, y: number, tx: number, ty: number, power: number): void {
-  const b = ECHO_BAL.ember;
+/** Clamps an aim point to `range` from the caster and pulls it out of walls. */
+function landingPoint(world: World, x: number, y: number, tx: number, ty: number, range: number, min: number, minLen = min): { x: number; y: number } {
   let dx = tx - x;
   let dy = ty - y;
   const d = Math.hypot(dx, dy);
-  if (d > b.throwRange) {
-    dx = (dx / d) * b.throwRange;
-    dy = (dy / d) * b.throwRange;
+  if (d > range) {
+    dx = (dx / d) * range;
+    dy = (dy / d) * range;
   }
-  if (d < 12) {
-    // too close to the body: throw a short distance forward instead
+  if (d < min) {
     const a = Math.atan2(dy || 1, dx);
-    dx = Math.cos(a) * 24;
-    dy = Math.sin(a) * 24;
+    dx = Math.cos(a) * minLen;
+    dy = Math.sin(a) * minLen;
   }
-  // the seed is lobbed, so it flies over obstacles, but it can't land inside a wall
   let lx = x + dx;
   let ly = y + dy;
   for (let k = 1; k >= 0 && !world.isFree(lx, ly, 2); k -= 0.1) {
     lx = x + dx * k;
     ly = y + dy * k;
   }
-  world.addEffect(new EmberSeed(x, y - 6, lx, ly, power, ctx));
+  return { x: lx, y: ly };
+}
+
+function castEmber(world: World, ctx: FusionCtx, x: number, y: number, tx: number, ty: number, power: number): void {
+  // aimed at its own feet, Ember throws a short distance forward instead
+  const l = landingPoint(world, x, y, tx, ty, ECHO_BAL.ember.throwRange, 12, 24);
+  world.addEffect(new EmberSeed(x, y - 6, l.x, l.y, power, ctx));
   world.sfx('emberThrow', x, y);
 }
 
@@ -229,9 +461,126 @@ function castMirror(world: World, ctx: FusionCtx, power: number): void {
   world.sfx('mirror');
 }
 
+function castThorn(world: World, ctx: FusionCtx, s: CastSpec): void {
+  const T = ECHO_BAL.thorn;
+  const l = landingPoint(world, s.x, s.y, s.tx, s.ty, T.range, 22);
+  const angle = Math.atan2(l.y - s.y, l.x - s.x);
+  world.addEffect(
+    new Zone({
+      cells: wallCells(l.x, l.y, angle, T.cells, T.spacing, T.cellR),
+      life: T.life,
+      dmg: T.dmg * s.power,
+      tickEvery: T.tickEvery,
+      slow: false,
+      pull: 0,
+      blocks: true,
+      style: 'thorn',
+      onFirstHit: (a) => ctx.emit(world, 'hit', a.x, a.y, a),
+      tickPeriod: 1,
+      onTick: (x, y) => ctx.emit(world, 'tick', x, y),
+      onEnd: (x, y) => ctx.emit(world, 'end', x, y),
+    }),
+  );
+  ctx.emit(world, 'start', l.x, l.y);
+  world.sfx('thorn', l.x, l.y);
+  world.shake(1.5, 0.1);
+}
+
+/** Thorn first, Blink second: a corridor of spikes along the aim that you dash straight through. */
+function castBriarGate(world: World, ctx: FusionCtx, s: CastSpec): void {
+  const p = world.player;
+  const a = s.angle;
+  const len = 64;
+  const px = -Math.sin(a) * 11;
+  const py = Math.cos(a) * 11;
+  const x0 = p.x + Math.cos(a) * 6;
+  const y0 = p.y + Math.sin(a) * 6;
+  const x1 = p.x + Math.cos(a) * len;
+  const y1 = p.y + Math.sin(a) * len;
+  const cells = [...lineCells(x0 + px, y0 + py, x1 + px, y1 + py, 7, 5), ...lineCells(x0 - px, y0 - py, x1 - px, y1 - py, 7, 5)];
+  world.addEffect(new Zone({ cells, life: 3.5, dmg: ECHO_BAL.thorn.dmg * s.power, tickEvery: 0.4, slow: true, pull: 0, blocks: true, style: 'thorn', onFirstHit: (e) => ctx.emit(world, 'hit', e.x, e.y, e) }));
+  const dest = blinkDestination(world, p.x, p.y, a, len + 2, p.r);
+  const from = { x: p.x, y: p.y };
+  // the dash cuts through anything inside the corridor
+  echoDash(world, from.x, from.y, dest.x, dest.y, ECHO_BAL.blink.passDamage * s.power);
+  p.x = p.px = dest.x;
+  p.y = p.py = dest.y;
+  p.iframes = Math.max(p.iframes, 0.2);
+  world.fx.push({ t: 'blink', x0: from.x, y0: from.y, x1: dest.x, y1: dest.y });
+  world.sfx('thorn', from.x, from.y);
+  world.sfx('blink', dest.x, dest.y);
+}
+
+function castAnchor(world: World, ctx: FusionCtx, s: CastSpec): void {
+  const A = ECHO_BAL.anchor;
+  world.addEffect(
+    new AnchorBolt(s.x, s.y, s.angle, A.range, (b) => {
+      if (b.target) {
+        const t = b.target;
+        // events first, so a Recall infusion can still reel the target before the root bites
+        ctx.emit(world, 'impact', t.x, t.y, t);
+        world.applyHit(t, { dmg: 0.5 * s.power, team: 'player', sx: s.x, sy: s.y, knock: 0, tags: ['anchor'] });
+        ctx.emit(world, 'hit', t.x, t.y, t);
+        root(t, A.root);
+        world.addEffect(new Tether(t.x, t.y + 4, t, A.root, (x, y) => ctx.emit(world, 'end', x, y, t)));
+      } else if (b.prop) {
+        b.prop.onAnchor(world, A.hold);
+        ctx.emit(world, 'impact', b.x, b.y);
+        world.addEffect(new Tether(b.x, b.y, null, A.hold, (x, y) => ctx.emit(world, 'end', x, y)));
+      } else {
+        // a stake in the ground: a snare that slows anything crossing it
+        world.addEffect(new Zone({ cells: [{ x: b.x, y: b.y, r: A.stakeR }], life: A.stake, dmg: 0, tickEvery: 1, slow: true, pull: 0, blocks: false, style: 'snare', onEnd: (x, y) => ctx.emit(world, 'end', x, y) }));
+        ctx.emit(world, 'impact', b.x, b.y);
+      }
+      world.sfx('chain', b.x, b.y);
+    }),
+  );
+  world.sfx('chainThrow', s.x, s.y);
+}
+
+function castOrbit(world: World, ctx: FusionCtx, s: CastSpec): void {
+  const O = ECHO_BAL.orbit;
+  const p = world.player;
+  world.addEffect(
+    new OrbitGroup(
+      {
+        host: () => (p.state === 'dead' ? null : p),
+        onPlayer: true,
+        cores: O.cores,
+        radius: O.radius,
+        spin: O.spin,
+        life: O.life,
+        dmg: O.dmg * s.power,
+        icd: O.icd,
+        onImpact: (x, y, t) => ctx.emit(world, 'impact', x, y, t),
+        onHit: (a) => ctx.emit(world, 'hit', a.x, a.y, a),
+        tickPeriod: 1.25,
+        onTick: (x, y) => ctx.emit(world, 'tick', x, y),
+        onEnd: (x, y) => ctx.emit(world, 'end', x, y),
+      },
+      s.angle,
+    ),
+  );
+  ctx.emit(world, 'start', p.x, p.y);
+  world.sfx('orbit', p.x, p.y);
+}
+
+function castRecall(world: World, ctx: FusionCtx, s: CastSpec): void {
+  const R = ECHO_BAL.recall;
+  const range = Math.min(R.range, Math.max(36, Math.hypot(s.tx - s.x, s.ty - s.y)));
+  ctx.emit(world, 'start', s.x, s.y);
+  world.addEffect(
+    new RecallDisc(s.x, s.y - 6, s.angle, range, s.power, {
+      onHit: (a) => ctx.emit(world, 'hit', a.x, a.y, a),
+      onImpact: (x, y) => ctx.emit(world, 'impact', x, y + 6),
+      onEnd: (x, y) => ctx.emit(world, 'end', x, y + 6),
+    }),
+  );
+  world.sfx('discThrow', s.x, s.y);
+}
+
 // Replayed casts inside a Mirror recording: carrier only, reduced power.
-setReplayCaster((world, carrier, x, y, tx, ty, power) => {
-  const ctx = new FusionCtx(null, power);
-  if (carrier === 'ember') castEmber(world, ctx, x, y, tx, ty, power);
-  else castPulse(world, ctx, x, y, power);
+setReplayCaster((world, carrier, x, y, tx, ty, angle, power) => {
+  const spec: CastSpec = { carrier, infusion: null, x, y, angle, tx, ty, power, replay: true };
+  CARRIERS[carrier](world, new FusionCtx(null, power, carrier, x, y, angle), spec);
 });

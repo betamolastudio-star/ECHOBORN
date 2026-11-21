@@ -77,8 +77,8 @@ export class GameScene extends Phaser.Scene {
     this.s = services();
     const { save, input, ui, audio, cg, tele, params, debug } = this.s;
     const qa = debug ? (params.get('area') as AreaId | null) : null;
-    const areaId: AreaId = data.area ?? (qa === 'crossing' || qa === 'grove' ? qa : save.area);
-    save.area = areaId;
+    const areaId: AreaId = data.area ?? (qa ?? save.area);
+    save.area = areaId === 'expedition' ? 'refuge' : areaId;
     this.area = createArea(areaId, this.s, data.from ?? null);
     const world = this.area.world;
 
@@ -379,7 +379,7 @@ export class GameScene extends Phaser.Scene {
       tele.mark('groveComplete');
       cg.happytime();
     }
-    save.area = to;
+    save.area = to === 'expedition' ? 'refuge' : to;
     this.persist(true);
     this.s.audio.play('transition');
     ui.fade(true, to === 'crossing' ? 'Shattered Crossing' : 'Whispering Grove');

@@ -4,6 +4,8 @@
  */
 type Wave = OscillatorType;
 
+export type MusicTrack = 'grove' | 'crossing' | 'refuge' | 'expedition' | 'archivist';
+
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class Audio {
@@ -24,7 +26,7 @@ export class Audio {
   private step = 0;
   private intensity = 0;
   private targetIntensity = 0;
-  private track: 'grove' | 'crossing' | 'none' = 'none';
+  private track: MusicTrack | 'none' = 'none';
   private bossBus!: GainNode;
   /** Listener position for panning (camera centre). */
   listener = { x: 0, y: 0 };
@@ -414,7 +416,7 @@ export class Audio {
 
   // ------------------------------------------------------------ music
 
-  playTrack(t: 'grove' | 'crossing'): void {
+  playTrack(t: MusicTrack): void {
     if (this.track !== t) this.step = 0;
     this.track = t;
     if (this.ctx) this.startSequencer();

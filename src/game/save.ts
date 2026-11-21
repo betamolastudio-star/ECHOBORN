@@ -1,9 +1,35 @@
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { ALL_UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
-export type SavedArea = 'grove' | 'crossing';
+/** Areas a save can resume in. Expeditions are never resumed: a reload abandons the run. */
+export type SavedArea = 'grove' | 'crossing' | 'refuge' | 'stacks';
+const SAVED_AREAS: readonly SavedArea[] = ['grove', 'crossing', 'refuge', 'stacks'];
+
+export type ModeId = 'hunt' | 'lost' | 'surge';
+export const ALL_MODES: readonly ModeId[] = ['hunt', 'lost', 'surge'];
+
+/** One finished or failed expedition, kept for the Archive (newest first, max 20). */
+export interface RunRecord {
+  mode: ModeId;
+  seed: number;
+  time: number;
+  shards: number;
+  result: 'clear' | 'fail';
+  challenge: boolean;
+  daily: boolean;
+}
+
+/** The expedition in progress, saved when it starts so a reload can tell it was abandoned. */
+export interface ActiveRun {
+  id: number;
+  mode: ModeId;
+  seed: number;
+  challenge: boolean;
+  daily: boolean;
+  premod: string | null;
+}
 
 export type ActionName = 'up' | 'down' | 'left' | 'right' | 'attack' | 'echo' | 'dodge' | 'swap' | 'interact' | 'codex' | 'pause';
 
@@ -11,6 +37,8 @@ export interface Settings {
   music: number; // 0..1
   sfx: number; // 0..1
   shake: boolean;
+  /** Explicit language choice; null = follow the platform / browser. */
+  locale: 'en' | 'it' | null;
   /** Physical key codes (KeyboardEvent.code) per action. */
   bindings: Record<ActionName, string[]>;
 }
@@ -35,6 +63,25 @@ export interface SaveData {
   bosses: string[];
   stats: { playTime: number; deaths: number; kills: number; casts: number };
   settings: Settings;
+  // ---- v3 (Phase 4)
+  /** Memory Shards: the permanent currency. */
+  shards: number;
+  /** Heart Crystal unlocks bought (ids from meta.ts). */
+  unlocks: string[];
+  /** Memory Keys: modes cleared at least once. Three open the Archivist's Stacks. */
+  keys: ModeId[];
+  /** Ids of one-off rewards already paid out (runs, bosses, first clears): never paid twice. */
+  rewardsClaimed: string[];
+  /** Mastery challenges completed. */
+  challenges: string[];
+  /** Equipped cosmetic (scarf palette id) or null. */
+  cosmetic: string | null;
+  story: { refuge: boolean; archivist: boolean; ending: boolean };
+  /** Date key (YYYY-MM-DD) of the last Daily Fracture cleared. */
+  daily: string | null;
+  runs: { started: number; completed: number; abandoned: number; best: Partial<Record<ModeId, number>>; history: RunRecord[]; active: ActiveRun | null };
+  /** Casts per fusion id, for the Archive. */
+  fusionUse: Record<string, number>;
 }
 
 export const DEFAULT_BINDINGS: Record<ActionName, string[]> = {
@@ -67,7 +114,17 @@ export const newSave = (): SaveData => ({
   upgrades: [],
   bosses: [],
   stats: { playTime: 0, deaths: 0, kills: 0, casts: 0 },
-  settings: { music: 0.6, sfx: 0.8, shake: true, bindings: structuredClone(DEFAULT_BINDINGS) },
+  settings: { music: 0.6, sfx: 0.8, shake: true, locale: null, bindings: structuredClone(DEFAULT_BINDINGS) },
+  shards: 0,
+  unlocks: [],
+  keys: [],
+  rewardsClaimed: [],
+  challenges: [],
+  cosmetic: null,
+  story: { refuge: false, archivist: false, ending: false },
+  daily: null,
+  runs: { started: 0, completed: 0, abandoned: 0, best: {}, history: [], active: null },
+  fusionUse: {},
 });
 
 const ECHO_IDS = new Set<string>(ALL_ECHOES);
@@ -103,7 +160,27 @@ export function parseSave(raw: string | null): SaveData {
   const cp = o.checkpoint as { x?: unknown; y?: unknown; area?: unknown } | null;
   // v1 saves (Phase 2) have no area: everything happened in the grove
   const version = typeof o.v === 'number' ? o.v : 1;
-  const areaOf = (v: unknown): SavedArea => (version >= 2 && v === 'crossing' ? 'crossing' : 'grove');
+  const areaOf = (v: unknown): SavedArea => (version >= 2 && (SAVED_AREAS as readonly unknown[]).includes(v) ? (v as SavedArea) : 'grove');
+  const modes = (v: unknown): ModeId[] => [...new Set(strArr(v).filter((m): m is ModeId => (ALL_MODES as readonly string[]).includes(m)))];
+  const r = (o.runs ?? {}) as Record<string, unknown>;
+  const best: Partial<Record<ModeId, number>> = {};
+  for (const m of ALL_MODES) {
+    const b = (r.best as Record<string, unknown> | undefined)?.[m];
+    if (typeof b === 'number' && isFinite(b) && b > 0) best[m] = b;
+  }
+  const history = (Array.isArray(r.history) ? r.history : [])
+    .filter((h): h is RunRecord => !!h && typeof h === 'object' && (ALL_MODES as readonly unknown[]).includes((h as RunRecord).mode))
+    .slice(0, 20)
+    .map((h) => ({ mode: h.mode, seed: num(h.seed, 0, 0, 2 ** 32), time: num(h.time, 0, 0, 1e6), shards: num(h.shards, 0, 0, 1e6), result: h.result === 'clear' ? ('clear' as const) : ('fail' as const), challenge: h.challenge === true, daily: h.daily === true }));
+  const a = r.active as Record<string, unknown> | null | undefined;
+  const active: ActiveRun | null =
+    a && typeof a === 'object' && (ALL_MODES as readonly unknown[]).includes(a.mode) && typeof a.id === 'number' && typeof a.seed === 'number'
+      ? { id: a.id, mode: a.mode as ModeId, seed: a.seed, challenge: a.challenge === true, daily: a.daily === true, premod: typeof a.premod === 'string' ? a.premod : null }
+      : null;
+  const story = (o.story ?? {}) as Record<string, unknown>;
+  const fu = (o.fusionUse ?? {}) as Record<string, unknown>;
+  const fusionUse: Record<string, number> = {};
+  for (const k of Object.keys(fu)) if (/^[a-z]+>[a-z]+$/.test(k) && typeof fu[k] === 'number') fusionUse[k] = num(fu[k], 0, 0, 1e9);
   return {
     v: SAVE_VERSION,
     owned,
@@ -129,7 +206,25 @@ export function parseSave(raw: string | null): SaveData {
       music: num(s.music, base.settings.music),
       sfx: num(s.sfx, base.settings.sfx),
       shake: typeof s.shake === 'boolean' ? s.shake : true,
+      locale: s.locale === 'en' || s.locale === 'it' ? s.locale : null,
       bindings,
     },
+    shards: Math.floor(num(o.shards, 0, 0, 1e7)),
+    unlocks: [...new Set(strArr(o.unlocks))],
+    keys: modes(o.keys),
+    rewardsClaimed: [...new Set(strArr(o.rewardsClaimed))].slice(-300),
+    challenges: [...new Set(strArr(o.challenges))],
+    cosmetic: typeof o.cosmetic === 'string' ? o.cosmetic : null,
+    story: { refuge: story.refuge === true, archivist: story.archivist === true, ending: story.ending === true },
+    daily: typeof o.daily === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.daily) ? o.daily : null,
+    runs: {
+      started: Math.floor(num(r.started, 0, 0, 1e9)),
+      completed: Math.floor(num(r.completed, 0, 0, 1e9)),
+      abandoned: Math.floor(num(r.abandoned, 0, 0, 1e9)),
+      best,
+      history,
+      active,
+    },
+    fusionUse,
   };
 }

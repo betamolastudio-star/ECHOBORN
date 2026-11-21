@@ -1,3 +1,4 @@
+import type { MusicTrack } from '../audio/Audio.ts';
 import { TILE } from '../config/balance.ts';
 import { BOSS_REWARD, dropBossRewards, FracturedKnight, RootboundSentinel } from '../sim/bosses.ts';
 import type { EchoId } from '../sim/echo/types.ts';
@@ -6,7 +7,7 @@ import { EchoWarden, FractureSentinel, Phasemoth } from '../sim/enemies2.ts';
 import { Gate, Pickup } from '../sim/props.ts';
 import type { World } from '../sim/World.ts';
 
-export type AreaId = 'grove' | 'crossing';
+export type AreaId = 'grove' | 'crossing' | 'refuge' | 'expedition' | 'stacks';
 
 /** Spawn kinds: s skitterling, e emberling, h thudhorn, m phasemoth, w warden, t sentinel, R rootbound, K knight. */
 export type SpawnKind = 's' | 'e' | 'h' | 'm' | 'w' | 't' | 'R' | 'K';
@@ -147,7 +148,7 @@ export interface Area {
   arrivals: Partial<Record<AreaId, { x: number; y: number }>>;
   encounters: EncounterRun[];
   rift?: { x: number; y: number };
-  music: 'grove' | 'crossing';
+  music: MusicTrack;
   /** Display name for the transition banner. */
   name: string;
   onPlayerDied(): void;

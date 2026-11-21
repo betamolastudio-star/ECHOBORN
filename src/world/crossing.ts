@@ -1,4 +1,5 @@
 import { TILE } from '../config/balance.ts';
+import { N } from '../i18n/mark.ts';
 import type { SaveData } from '../game/save.ts';
 import { Gate, Lantern, Pickup, Sign } from '../sim/props.ts';
 import { AreaExit, DriftSpan, FallenSpan, Lever, RootSocket, SocketGroup } from '../sim/props2.ts';
@@ -28,7 +29,7 @@ export const CROSSING_ENCOUNTERS: EncounterDef[] = [
     drop: 'anchor',
   },
   { id: 'c:warden', area: [48, 14, 59, 23], waves: [[w(54, 17), m(51, 15), m(57, 21)]], drop: 'recall' },
-  { id: 'c:knight', area: [11, 2, 27, 10], waves: [[sp('K')(19, 6)]], lock: 'c:knightLock' },
+  { id: 'c:knight', area: [11, 2, 27, 10], waves: [[sp('K')(19, 6)]], lock: 'c:knightLock', opens: 'c:spire' },
 ];
 
 const SIGNS: Record<string, string> = {
@@ -36,15 +37,16 @@ const SIGNS: Record<string, string> = {
   '14,28': 'Two soil sockets, gripped by roots at the same time, open the old garden door.',
   '6,29': 'The garden kept growing after the gardeners were gone. Its bloom is yours.',
   '50,30': 'A chart of stars nobody can see from here. It names fusions you have not tried yet.',
-  '16,2': 'The Spire. Its door answers only to the next expedition.',
+  '16,2': 'The Spire. Beyond it, people say, a village keeps what the Fracture forgets.',
 };
 
-export function createCrossing(save: SaveData, from: 'grove' | null): Area {
+export function createCrossing(save: SaveData, from: 'grove' | 'refuge' | null): Area {
   const map = new TileMap(buildCrossingRows());
   const marker = (ch: string) => map.markers.find((q) => q.ch === ch)!;
   const arrival = marker('n');
+  const spire = { x: 19 * TILE + 8, y: 3 * TILE + 8 };
   const cp = save.checkpoint && save.checkpoint.area === 'crossing' ? save.checkpoint : null;
-  const start = from === 'grove' || !cp ? { x: arrival.x, y: arrival.y } : cp;
+  const start = from === 'refuge' ? spire : from === 'grove' || !cp ? { x: arrival.x, y: arrival.y } : cp;
   const world = new World(map, start.x, start.y, 4242);
   applyLoadout(world, save);
   const solved = new Set(save.puzzles);
@@ -74,7 +76,8 @@ export function createCrossing(save: SaveData, from: 'grove' | null): Area {
         break;
       case 'G': {
         const group = q.ty === 1 ? 'c:spire' : q.ty === 9 ? 'c:shortcut' : 'c:roots';
-        world.addProp(new Gate(q.x, q.y, group, 'rift', solved.has(group)));
+        // the Spire opens when the Knight falls (also for saves made before Phase 4)
+        world.addProp(new Gate(q.x, q.y, group, 'rift', solved.has(group) || (group === 'c:spire' && save.bosses.includes('knight'))));
         break;
       }
       case 'X':
@@ -91,6 +94,9 @@ export function createCrossing(save: SaveData, from: 'grove' | null): Area {
         break;
       case 'E':
         world.addProp(new AreaExit(q.x, q.y + 6, 24, 8, 'grove'));
+        break;
+      case 'Z':
+        world.addProp(new AreaExit(q.x, q.y - 2, 24, 6, 'refuge'));
         break;
     }
   }
@@ -126,7 +132,7 @@ export function createCrossing(save: SaveData, from: 'grove' | null): Area {
     music: 'crossing',
     world,
     start: { x: arrival.x, y: arrival.y },
-    arrivals: { grove: { x: arrival.x, y: arrival.y } },
+    arrivals: { grove: { x: arrival.x, y: arrival.y }, refuge: spire },
     encounters,
     onPlayerDied() {
       resetAfterDeath(world, encounters);
@@ -149,7 +155,7 @@ function objectiveFor(w: World, enc: EncounterRun[], span: DriftSpan, fallen: Fa
   if (!done('c:warden') && ty > 9.5) return { text: 'Face the Warden', ...T(54, 18) };
   if (ty > 9.5 && tx > 46.5) return fallen.state === 'restored' ? { text: 'Cross before it falls again', ...T(53, 9) } : { text: 'Cross the fallen bridge', ...T(53, 13) };
   if (!done('c:knight')) return { text: 'Face the Knight', ...T(19, 6) };
-  return { text: 'The Spire is sealed. Explore, or return to the grove', ...T(19, 2) };
+  return { text: N('The Spire is open: climb to the Refuge'), ...T(19, 1) };
 }
 
 function crossingHint(w: World, span: DriftSpan, fallen: FallenSpan): string | null {

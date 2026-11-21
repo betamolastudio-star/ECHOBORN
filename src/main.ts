@@ -9,6 +9,8 @@ import { Persistence } from './platform/Persistence.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { GameScene } from './scenes/GameScene.ts';
 import { UI } from './ui/UI.ts';
+import { resolveLocale, setLocale } from './i18n/index.ts';
+import { settleAbandonedRun } from './game/meta.ts';
 
 /**
  * Integer pixel scale: the view is 400x225 or a bit larger, and every game pixel is
@@ -30,6 +32,12 @@ async function start(): Promise<void> {
   cg.loadingStart();
   const store = new Persistence(cg);
   const save = store.load();
+  setLocale(resolveLocale(save.settings.locale, cg.locale, navigator.language));
+  // an expedition still marked active was left mid-run (closed tab, reload): it is abandoned, nothing is lost
+  if (settleAbandonedRun(save)) {
+    save.area = 'refuge';
+    (window as unknown as { __abandoned?: boolean }).__abandoned = true;
+  }
   const audio = new Audio();
   audio.setVolumes(save.settings.music, save.settings.sfx);
   audio.setPlatformMuted(cg.muted);

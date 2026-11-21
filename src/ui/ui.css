@@ -1145,3 +1145,223 @@ body.touch .swap-hint {
     max-width: 300px;
   }
 }
+
+/* ======================================================== Phase 4: Refuge windows */
+.card.wide {
+  width: min(780px, 94vw);
+}
+.shop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1em;
+}
+.shards {
+  white-space: nowrap;
+  font-size: 1.1em;
+}
+.shards small {
+  color: var(--mist-dim);
+  font-size: 0.75em;
+}
+.shard-ico {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.3em;
+  background: var(--rift);
+  box-shadow: inset -0.15em -0.15em 0 #6a4ad0, inset 0.12em 0.12em 0 #e6dcff;
+  transform: rotate(45deg);
+  vertical-align: 0.05em;
+}
+.shop-list h3,
+.arch-body h3 {
+  margin: 0.4em 0 0.1em;
+  font-size: 0.85em;
+  color: var(--gold);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.shop-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.8em;
+  align-items: center;
+  padding: 0.35em 0.5em;
+  background: rgba(45, 74, 92, 0.35);
+  margin-bottom: 0.25em;
+}
+.shop-row small,
+.chart small,
+.m-row small {
+  display: block;
+  color: var(--mist-dim);
+  font-size: 0.8em;
+}
+.shop-row.owned b {
+  color: var(--tide);
+}
+.shop-row.locked {
+  opacity: 0.6;
+}
+small.lock {
+  color: var(--hearth);
+}
+.shop-row .btn {
+  min-width: 4.5em;
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.5em;
+}
+.chart {
+  display: grid;
+  gap: 0.25em;
+  align-content: start;
+  padding: 0.55em 0.6em;
+  background: rgba(45, 74, 92, 0.45);
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.chart p {
+  font-size: 0.85em;
+  color: var(--mist);
+}
+.chart.locked {
+  opacity: 0.55;
+}
+.chart-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4em;
+}
+.chart-top .diff {
+  color: var(--hearth);
+  letter-spacing: 0.1em;
+}
+.chart-env {
+  font-size: 0.8em;
+  color: var(--tide);
+}
+.chart .seed {
+  color: var(--rift);
+}
+.chart .btn {
+  margin-top: 0.3em;
+  justify-self: start;
+}
+.table-opts {
+  display: grid;
+  gap: 0.3em;
+}
+.table-opts select {
+  background: var(--ink-2);
+  color: var(--mist);
+  border: 1px solid var(--ink-3);
+  font: inherit;
+  padding: 0.1em 0.3em;
+}
+.tabs {
+  display: flex;
+  gap: 0.3em;
+  flex-wrap: wrap;
+}
+.tab {
+  background: var(--ink-2);
+  color: var(--mist-dim);
+  border: 0;
+  font: inherit;
+  padding: 0.25em 0.8em;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.tab.on {
+  color: var(--ink);
+  background: var(--gold);
+}
+.arch-echoes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35em;
+  margin-bottom: 0.4em;
+}
+.arch-echo {
+  display: flex;
+  gap: 0.4em;
+  align-items: center;
+  background: rgba(45, 74, 92, 0.35);
+  padding: 0.25em 0.4em;
+}
+.arch-echo.dim {
+  opacity: 0.45;
+}
+.arch-top {
+  margin: 0;
+  padding-left: 1.4em;
+  color: var(--mist-dim);
+}
+.mastery {
+  display: grid;
+  gap: 0.25em;
+}
+.m-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  padding: 0.3em 0.5em;
+  background: rgba(45, 74, 92, 0.35);
+}
+.m-row small {
+  grid-column: 1;
+}
+.m-row span {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--mist-dim);
+}
+.m-row.done b {
+  color: var(--tide);
+}
+table.hist {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+table.hist th,
+table.hist td {
+  text-align: left;
+  padding: 0.15em 0.4em;
+  border-bottom: 1px solid var(--ink-3);
+}
+.forge-title {
+  margin-bottom: -0.3em;
+}
+@media (max-height: 520px) {
+  .card.wide {
+    max-height: 96vh;
+    padding: 0.6em 0.8em;
+    gap: 0.4em;
+  }
+  .card.wide h2 {
+    font-size: 1.2em;
+  }
+  .card.wide > p,
+  .chart p {
+    display: none;
+  }
+  .shop-row {
+    padding: 0.2em 0.4em;
+  }
+  .arch-echoes {
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .arch-echo b {
+    display: none;
+  }
+}
+button.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  filter: grayscale(0.4);
+}

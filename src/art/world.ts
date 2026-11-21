@@ -48,6 +48,12 @@ export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new
         if (lx === 0 || ly === 0) c = PAL.stoneDeep;
         else if (lx === 1 || ly === 1) c = mix(c, PAL.white, 0.12);
         if ((lx === 0 || ly === 0) && hash2(x, y, 2) < 0.3) c = PAL.moss;
+      } else if (ch === 'u') {
+        c = cobbleColor(x, y, h);
+        // grass between the outer stones
+        if (isGrassy(at(x + 5, y)) || isGrassy(at(x - 5, y)) || isGrassy(at(x, y + 5)) || isGrassy(at(x, y - 5))) {
+          if (c === COBBLE_MORTAR && h < 0.6) c = PAL.grassDark;
+        }
       } else if (ch === 'v') {
         c = voidColor(x, y, H);
       } else if (ch === 'k') {
@@ -148,6 +154,44 @@ function flagColor(x: number, y: number, h: number): Col {
   if (h < 0.02) c = 0x5a6078;
   // crystal veins through the stone
   if (fbm(x * 0.09, y * 0.09, 17) > 0.74 && (lx === 0 || ly === 0)) c = 0x7a52d6;
+  return c;
+}
+
+const COBBLE_MORTAR = 0x8f7a58;
+const COBBLE_TONES: Col[] = [0xd8c49a, 0xc9b184, 0xe2d2aa, 0xbca578, 0xd0b88c];
+
+/** Rounded sandstone cobbles: nearest jittered cell centre, mortar on cell borders, lit from the upper left. */
+function cobbleColor(x: number, y: number, h: number): Col {
+  const S = 7;
+  const cx = Math.floor(x / S);
+  const cy = Math.floor(y / S);
+  let d1 = 1e9;
+  let d2 = 1e9;
+  let best = 0;
+  let bx = 0;
+  let by = 0;
+  for (let j = -1; j <= 1; j++)
+    for (let i = -1; i <= 1; i++) {
+      const gx = cx + i;
+      const gy = cy + j;
+      const px = (gx + 0.2 + hash2(gx, gy, 61) * 0.6) * S;
+      const py = (gy + 0.2 + hash2(gx, gy, 62) * 0.6) * S;
+      const d = (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2;
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+        best = gx * 7919 + gy;
+        bx = px;
+        by = py;
+      } else if (d < d2) d2 = d;
+    }
+  if (Math.sqrt(d2) - Math.sqrt(d1) < 1.1) return COBBLE_MORTAR;
+  let c = COBBLE_TONES[Math.floor(hash2(best, 3, 63) * COBBLE_TONES.length)];
+  const lx = x + 0.5 - bx;
+  const ly = y + 0.5 - by;
+  if (lx + ly < -3.2) c = mix(c, 0xffffff, 0.22);
+  else if (lx + ly > 3) c = mix(c, 0x6a5638, 0.25);
+  if (h < 0.02) c = mix(c, PAL.moss, 0.5);
   return c;
 }
 

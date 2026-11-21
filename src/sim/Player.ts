@@ -6,6 +6,8 @@ import { ECHOES, fusionCost } from './echo/data.ts';
 import type { EchoId } from './echo/types.ts';
 import type { Prop } from './props.ts';
 import { upgradeStats, type UpgradeId } from './upgrades.ts';
+import { modStats, type ModStats } from './runmods.ts';
+import { resonanceBonus } from '../game/meta.ts';
 import type { World } from './World.ts';
 
 /** How close (px from a prop's edge) the player must be to interact. */
@@ -36,9 +38,16 @@ export class Player extends Actor {
   slots: [EchoId | null, EchoId | null] = [null, null];
   owned = new Set<EchoId>();
   upgrades = new Set<UpgradeId>();
-  /** Derived from upgrades. */
+  /** Derived from upgrades, Heart Crystal unlocks and run modifiers (see recompute). */
   cdMul = 1;
   regenMul = 1;
+  resMax: number = BAL.resonance.max;
+  /** Run modifiers active for the current expedition. */
+  mods = new Set<string>();
+  ms: ModStats = modStats(new Set());
+  private meta: readonly string[] = [];
+  /** Overture: the next cast after a dodge is empowered. */
+  overtureReady = false;
   private deadReported = false;
   /** Set by the game layer to freeze control (dialogue, reveal cards). */
   frozen = false;
@@ -62,12 +71,38 @@ export class Player extends Actor {
 
   grantUpgrade(id: UpgradeId): void {
     this.upgrades.add(id);
-    const s = upgradeStats(this.upgrades);
-    const gained = s.maxHp - this.maxHp;
-    this.maxHp = s.maxHp;
-    this.hp = Math.min(this.maxHp, this.hp + Math.max(0, gained));
-    this.cdMul = s.cdMul;
-    this.regenMul = s.regenMul;
+    this.recompute();
+  }
+
+  /** Permanent Heart Crystal unlocks that touch the player (Resonator coils). */
+  setMeta(unlocks: readonly string[]): void {
+    this.meta = [...unlocks];
+    this.recompute();
+  }
+
+  /** Adds a run modifier for the current expedition. */
+  addMod(id: string): void {
+    this.mods.add(id);
+    this.recompute();
+  }
+
+  /** Recomputes every derived stat; health gained is granted, health lost is clamped. */
+  recompute(): void {
+    const u = upgradeStats(this.upgrades);
+    this.ms = modStats(this.mods);
+    const maxHp = Math.max(2, u.maxHp + this.ms.maxHpDelta);
+    const gained = maxHp - this.maxHp;
+    this.maxHp = maxHp;
+    this.hp = Math.max(1, Math.min(this.maxHp, this.hp + Math.max(0, gained)));
+    this.cdMul = u.cdMul * this.ms.cdMul;
+    this.regenMul = u.regenMul * this.ms.regenMul;
+    this.resMax = BAL.resonance.max + resonanceBonus(this.meta);
+    this.resonance = Math.min(this.resonance, this.resMax);
+  }
+
+  /** Called by an enemy when it dies (Echo Thirst). */
+  onEnemyKilled(): void {
+    if (this.ms.killResonance) this.resonance = Math.min(this.resMax, this.resonance + this.ms.killResonance);
   }
 
   swapSlots(): void {
@@ -89,7 +124,7 @@ export class Player extends Actor {
     if (this.attackBuffer > 0) this.attackBuffer -= DT;
     if (this.actionFacingT > 0) this.actionFacingT -= DT;
     if (this.castPoseT > 0) this.castPoseT -= DT;
-    this.resonance = Math.min(BAL.resonance.max, this.resonance + BAL.resonance.regenPerSec * this.regenMul * DT);
+    this.resonance = Math.min(this.resMax, this.resonance + BAL.resonance.regenPerSec * this.regenMul * DT);
     this.stateT += DT;
 
     if (this.state === 'dead') {
@@ -159,7 +194,7 @@ export class Player extends Actor {
 
   private stepMove(mx: number, my: number, moving: boolean): void {
     const len = Math.hypot(mx, my);
-    const s = BAL.player.speed;
+    const s = BAL.player.speed * this.ms.speedMul;
     const tx = len > 0 ? (mx / Math.max(1, len)) * s : 0;
     const ty = len > 0 ? (my / Math.max(1, len)) * s : 0;
     const k = Math.min(1, BAL.player.accel * DT);
@@ -216,7 +251,7 @@ export class Player extends Actor {
       };
       const hits = world.arcHit(this.x, this.y - 2, this.facing, A.range[s], A.arc[s], hit, this.swingHits);
       if (hits.length) {
-        this.resonance = Math.min(BAL.resonance.max, this.resonance + BAL.resonance.perMeleeHit * hits.length);
+        this.resonance = Math.min(this.resMax, this.resonance + BAL.resonance.perMeleeHit * hits.length);
         this.echoCd = Math.max(0, this.echoCd - 0.15);
         if (s === 2) world.shake(2, 0.12);
       }
@@ -245,7 +280,8 @@ export class Player extends Actor {
     this.facing = a;
     this.actionFacingT = 0;
     this.iframes = Math.max(this.iframes, BAL.player.dodge.iframes);
-    this.dodgeCd = BAL.player.dodge.cooldown + BAL.player.dodge.duration;
+    this.dodgeCd = BAL.player.dodge.cooldown * this.ms.dodgeCdMul + BAL.player.dodge.duration;
+    if (this.ms.overture) this.overtureReady = true;
     this.comboTimer = 0;
     this.enter('dodge');
     this.setPose('dodge');
@@ -303,7 +339,9 @@ export class Player extends Actor {
       ty = target ? target.y : this.y + Math.sin(this.aimAngle) * 70;
     }
     world.recorder.pushAction({ tick: world.tick, kind: 'cast', angle: this.aimAngle, tx, ty, carrier });
-    castEcho(world, { carrier, infusion, x: this.x, y: this.y, angle: this.aimAngle, tx, ty, power: 1, replay: false });
+    const power = this.ms.powerMul * (this.overtureReady ? 1.6 : 1);
+    this.overtureReady = false;
+    castEcho(world, { carrier, infusion, x: this.x, y: this.y, angle: this.aimAngle, tx, ty, power, replay: false });
     world.events.push({ t: 'cast', carrier, infusion });
     world.fx.push({ t: 'cast', x: this.x, y: this.y, color: ECHOES[carrier].color });
   }
@@ -333,7 +371,7 @@ export class Player extends Actor {
 
   receiveHit(world: World, hit: Hit): number {
     if (this.state === 'dead') return 0;
-    const dealt = super.receiveHit(world, hit);
+    const dealt = super.receiveHit(world, this.ms.extraDamageTaken && hit.dmg > 0 ? { ...hit, dmg: hit.dmg + this.ms.extraDamageTaken } : hit);
     // die() may have just run inside super.receiveHit and switched the state
     if (dealt > 0 && (this.state as PState) !== 'dead') {
       this.iframes = BAL.player.hurtIframes;
@@ -365,7 +403,7 @@ export class Player extends Actor {
     this.dead = false;
     this.deadReported = false;
     this.iframes = 1.2;
-    this.resonance = BAL.resonance.max;
+    this.resonance = this.resMax;
     this.echoCd = 0;
     this.enter('move');
     this.setPose('idle');

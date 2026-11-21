@@ -82,6 +82,8 @@ export interface SaveData {
   runs: { started: number; completed: number; abandoned: number; best: Partial<Record<ModeId, number>>; history: RunRecord[]; active: ActiveRun | null };
   /** Casts per fusion id, for the Archive. */
   fusionUse: Record<string, number>;
+  /** Run modifiers picked at least once (the Fracture compass offers these before a run). */
+  modsFound: string[];
 }
 
 export const DEFAULT_BINDINGS: Record<ActionName, string[]> = {
@@ -125,6 +127,7 @@ export const newSave = (): SaveData => ({
   daily: null,
   runs: { started: 0, completed: 0, abandoned: 0, best: {}, history: [], active: null },
   fusionUse: {},
+  modsFound: [],
 });
 
 const ECHO_IDS = new Set<string>(ALL_ECHOES);
@@ -226,5 +229,6 @@ export function parseSave(raw: string | null): SaveData {
       active,
     },
     fusionUse,
+    modsFound: [...new Set(strArr(o.modsFound))],
   };
 }

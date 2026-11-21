@@ -30,6 +30,8 @@ export abstract class Enemy extends Actor {
   boss: string | null = null;
   /** Takes extra damage while > 0 (stunned). */
   vulnerable = 0;
+  /** Training targets: ignored by music, objectives and "is a fight on" checks. */
+  passive = false;
   private stuckT = 0;
   private lastX = 0;
   private lastY = 0;
@@ -138,6 +140,7 @@ export abstract class Enemy extends Actor {
     this.tele = null;
     world.fx.push({ t: 'death', x: this.x, y: this.y, kind: this.kind });
     world.events.push({ t: 'enemyKilled', kind: this.kind });
+    world.player.onEnemyKilled();
     world.sfx('enemyDie', this.x, this.y);
     const at = world.findFreeNear(this.x, this.y, 4) ?? { x: world.player.x, y: world.player.y };
     if (this.dropEcho) world.addPickup(new Pickup(at.x, at.y, 'echo', this.dropEcho));

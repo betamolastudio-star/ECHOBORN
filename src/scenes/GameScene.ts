@@ -10,6 +10,13 @@ import type { GameEvent } from '../sim/World.ts';
 import type { Area, AreaId } from '../world/area.ts';
 import { createCrossing } from '../world/crossing.ts';
 import { createGrove } from '../world/grove.ts';
+import { createRefuge, villagerLine } from '../world/refuge.ts';
+import { L } from '../i18n/index.ts';
+import { buyUnlock, dailyPlan, dateKey, stacksOpen } from '../game/meta.ts';
+import { ALL_MODES, type ModeId } from '../game/save.ts';
+import { makePlan, tableSeed, type ExpeditionPlan } from '../world/expedition/plan.ts';
+import { archive, confirm, expeditionTable, heartShop, say } from '../ui/RefugeUI.ts';
+import { ENEMY_FACTORY } from '../sim/enemies.ts';
 
 const STEP_MS = DT * 1000;
 const NEW_ECHOES: readonly EchoId[] = ['thorn', 'anchor', 'orbit', 'recall'];
@@ -23,7 +30,16 @@ export interface SceneData {
 let visibilityHooked = false;
 
 export function createArea(id: AreaId, s: Services, from: AreaId | null): Area {
-  return id === 'crossing' ? createCrossing(s.save, from === 'grove' ? 'grove' : null) : createGrove(s.save, from === 'crossing' ? 'crossing' : null);
+  switch (id) {
+    case 'crossing':
+      return createCrossing(s.save, from === 'grove' || from === 'refuge' ? from : null);
+    case 'refuge':
+    case 'expedition':
+    case 'stacks':
+      return createRefuge(s.save);
+    default:
+      return createGrove(s.save, from === 'crossing' ? 'crossing' : null);
+  }
 }
 
 /**
@@ -92,6 +108,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.view = new WorldRenderer(this, world, audio, areaId);
+    this.view.heartMend = save.story.archivist ? 1 : save.keys.length / 6;
+    this.view.setScarf(save.cosmetic);
     this.view.shakeEnabled = save.settings.shake;
     this.view.onBossIntro = (name) => ui.banner(name);
     const cam = this.cameras.main;
@@ -139,9 +157,18 @@ export class GameScene extends Phaser.Scene {
     }
 
     audio.playTrack(this.area.music);
+    const flags = window as unknown as { __abandoned?: boolean };
     if (areaId === 'grove' && !save.intro) this.introT = 0;
-    else if (data.from) ui.banner(this.area.name);
-    else ui.hint('Welcome back.', 2500);
+    else if (flags.__abandoned && areaId === 'refuge') {
+      flags.__abandoned = false;
+      ui.hint(L('The expedition was interrupted. You wake in the Refuge; everything you had earned before it is safe.'), 6000);
+    } else if (data.from) ui.banner(L(this.area.name));
+    else ui.hint(L('Welcome back.'), 2500);
+    if (areaId === 'refuge' && !save.story.refuge) {
+      save.story.refuge = true;
+      tele.mark('refugeEnter');
+      this.persist(true);
+    }
     if (areaId === 'crossing') tele.mark('crossingEnter');
     ui.fade(false);
     cg.loadingStop();
@@ -215,7 +242,7 @@ export class GameScene extends Phaser.Scene {
       hp: p.hp,
       maxHp: p.maxHp,
       res: p.resonance,
-      resMax: 100,
+      resMax: p.resMax,
       cost: p.currentCost(),
       slots: p.slots,
       cd: p.echoCd > 0 ? p.echoCd / p.echoCdMax : 0,
@@ -224,7 +251,7 @@ export class GameScene extends Phaser.Scene {
       discovered: !a || !b || save.fusions.includes(fusionId(a, b)),
       boss: boss ? { name: boss.boss!, hp: boss.hp, max: boss.maxHp, phase: (boss as { phase?: number }).phase ?? 1 } : null,
     });
-    const fighting = world.enemies.some((e) => e.active && !e.dead);
+    const fighting = world.enemies.some((e) => e.active && !e.dead && !e.passive);
     audio.setIntensity(boss ? 2 : fighting ? 1 : 0);
 
     this.saveTimer += dt;
@@ -366,7 +393,106 @@ export class GameScene extends Phaser.Scene {
       case 'areaExit':
         this.leaveTo(e.to as AreaId);
         break;
+      case 'station':
+        this.useStation(e.id);
+        break;
+      case 'talk':
+        say(ui, L(villagerLine(e.id, save)));
+        break;
     }
+  }
+
+  // ------------------------------------------------------------------ refuge
+
+  private useStation(id: string): void {
+    const { ui, save, audio, tele } = this.s;
+    if (ui.modal) return;
+    audio.play('ui');
+    switch (id) {
+      case 'forge':
+        tele.mark('forgeOpened');
+        this.toggleCodex(L('The Forge'));
+        return;
+      case 'heart':
+        this.menuOpen = true;
+        heartShop(
+          ui,
+          save,
+          (uid) => {
+            if (buyUnlock(save, uid) === 'ok') {
+              audio.play('unlock');
+              tele.mark('firstUnlock');
+              this.applyMeta();
+              this.persist(true);
+            }
+          },
+          (c) => {
+            save.cosmetic = c;
+            this.applyMeta();
+            this.persist();
+          },
+        );
+        return;
+      case 'archive':
+        this.menuOpen = true;
+        archive(ui, save);
+        return;
+      case 'table': {
+        this.menuOpen = true;
+        const plans = Object.fromEntries(ALL_MODES.map((m) => [m, makePlan(m, tableSeed(m, save.runs.started))])) as Record<ModeId, ExpeditionPlan>;
+        const today = dateKey(new Date());
+        const d = dailyPlan(today);
+        expeditionTable(ui, {
+          save,
+          plans,
+          daily: makePlan(d.mode, d.seed, { daily: true }),
+          dailyDone: save.daily === today,
+          challengeUnlocked: save.story.archivist,
+          launch: (plan) => this.startExpedition(plan),
+        });
+        return;
+      }
+      case 'gate':
+        if (!stacksOpen(save)) {
+          ui.hint(L('Three sockets, {n} lit. Each kind of expedition hides a Memory Key the first time you clear it.', { n: save.keys.length }), 6000);
+          return;
+        }
+        this.menuOpen = true;
+        void confirm(ui, L('The Archivist’s Stacks'), save.story.archivist ? L('The library is quiet now, but the Archivist still keeps its pages. Face it again?') : L('Beyond the gate, something has been watching every move you made. It is waiting to show you.'), L('Enter'), L('Not yet')).then((yes) => {
+          if (yes) this.leaveTo('stacks');
+        });
+        return;
+      case 'spar':
+        this.spar();
+        return;
+    }
+  }
+
+  /** The sparring circle: three Skitterlings, once the previous three are gone. */
+  private spar(): void {
+    const w = this.area.world;
+    if (w.enemies.some((e) => !e.passive && !e.dead)) {
+      this.s.ui.hint(L('Finish the current bout first.'), 2500);
+      return;
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const en = ENEMY_FACTORY.s(13 * 16 + 8 + Math.cos(a) * 28, 28 * 16 + 8 + Math.sin(a) * 20);
+      w.addEnemy(en);
+      w.fx.push({ t: 'spawn', x: en.x, y: en.y });
+    }
+    w.sfx('spawn');
+  }
+
+  /** Permanent unlocks that change the player right away (Resonator coils, scarf). */
+  private applyMeta(): void {
+    const p = this.area.world.player;
+    p.setMeta(this.s.save.unlocks);
+    this.view.setScarf(this.s.save.cosmetic);
+  }
+
+  private startExpedition(plan: ExpeditionPlan): void {
+    this.s.ui.hint(L('Expeditions are not available yet.') + ' ' + plan.mode, 3000);
   }
 
   /** Short, non-narrative transition: fade, save, rebuild the scene in the next area. */
@@ -382,7 +508,8 @@ export class GameScene extends Phaser.Scene {
     save.area = to === 'expedition' ? 'refuge' : to;
     this.persist(true);
     this.s.audio.play('transition');
-    ui.fade(true, to === 'crossing' ? 'Shattered Crossing' : 'Whispering Grove');
+    const AREA_NAMES: Record<string, string> = { crossing: 'Shattered Crossing', grove: 'Whispering Grove', refuge: 'The Hollow Refuge', expedition: 'Expedition', stacks: 'The Archivist’s Stacks' };
+    ui.fade(true, L(AREA_NAMES[to] ?? ''));
     const from = this.area.id;
     this.time.delayedCall(650, () => this.scene.restart({ area: to, from } satisfies SceneData));
   }
@@ -524,7 +651,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private toggleCodex(): void {
+  private toggleCodex(title?: string): void {
     const { ui, save, tele } = this.s;
     if (ui.modal) {
       if (this.menuOpen) ui.closeModal();
@@ -540,6 +667,7 @@ export class GameScene extends Phaser.Scene {
       discovered: new Set(save.fusions),
       revealNames: save.upgrades.includes('starmap'),
       upgrades: save.upgrades,
+      title,
       setSlots: (slots) => {
         p.slots = slots;
         save.slots = [slots[0], slots[1]];

@@ -145,6 +145,7 @@ export function applyLoadout(world: World, save: SaveData): void {
   for (const id of save.owned) p.grantEcho(id);
   if (save.slots[0] || save.slots[1]) p.slots = [save.slots[0], save.slots[1]];
   for (const u of save.upgrades) p.grantUpgrade(u);
+  p.setMeta(save.unlocks);
   p.hp = p.maxHp;
 }
 

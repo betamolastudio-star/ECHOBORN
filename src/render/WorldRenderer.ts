@@ -14,6 +14,7 @@ import type { Enemy } from '../sim/enemies.ts';
 import type { Player } from '../sim/Player.ts';
 import { Boulder, Bramble, Gate, Lantern, Pickup, Plate, Shrine, Sign, type Prop } from '../sim/props.ts';
 import type { Fx, World } from '../sim/World.ts';
+import { Building, Station, TrainingDummy, Villager } from '../sim/refuge.ts';
 import { addSheet } from './textures.ts';
 
 const D_GROUND = -100000;
@@ -31,6 +32,7 @@ const ENEMY_POSES: Record<string, string[]> = {
   rootbound: ['idle0', 'idle1', 'windup', 'lunge', 'exhausted', 'hurt', 'spawn'],
   knight: ['idle0', 'idle1', 'walk0', 'walk1', 'windup', 'lunge', 'dash', 'vulnerable', 'hurt', 'spawn'],
 };
+const VILLAGER_SPRITE: Record<string, string> = { smith: 'Smith', carto: 'Carto', scribe: 'Scribe', kid: 'Kid' };
 const SHADOW: Record<string, string> = { thudhorn: 'fx_shadowL', rootbound: 'fx_shadowL', knight: 'fx_shadowL', warden: 'fx_shadowM', sentinel: 'fx_shadowM' };
 const CATEGORY_TINT: Record<string, number> = { flame: 0xf2a65a, force: 0x63d2c0, space: 0x7fd8ff, time: 0xc7a4ff };
 const HAZARD_TINT: Record<string, number> = { roots: 0xd0603a, beam: 0xa98cff, slash: 0xff4a4a, scar: 0xff6ad0, slam: 0xff7a3a, resonance: 0x63d2c0 };
@@ -82,6 +84,16 @@ export class WorldRenderer {
   private fogs: { img: Phaser.GameObjects.Image; x: number; y: number; sp: number }[] = [];
   /** Hides the guide wisp (e.g. during the intro beat). */
   wispVisible = true;
+  /** 0..1: how much of the Heart Crystal has mended (story progress). */
+  heartMend = 0;
+
+  /** Cosmetic scarf (null = the default teal). */
+  setScarf(id: string | null): void {
+    const key = id && this.scene.textures.exists(`hero_${id}`) ? `hero_${id}` : 'hero';
+    const frame = this.player.sprite.frame.name;
+    this.player.sprite.setTexture(key, frame);
+    this.ribbonGhost.setTexture(key, frame);
+  }
 
   constructor(scene: Phaser.Scene, world: World, audio: Audio, areaId = 'grove') {
     this.scene = scene;
@@ -271,6 +283,10 @@ export class WorldRenderer {
     for (const e of this.world.enemies) {
       seen.add(e.id);
       let v = this.enemyViews.get(e.id);
+      if (e instanceof TrainingDummy) {
+        this.syncDummy(e, v);
+        continue;
+      }
       if (!v) {
         v = this.makeActorView(e.kind, `${e.kind}_right_spawn`, SHADOW[e.kind] ?? 'fx_shadowM');
         if (e.kind === 'rootbound') v.shadow.setScale(2.2, 1.8);
@@ -302,6 +318,26 @@ export class WorldRenderer {
       this.enemyViews.delete(id);
       this.halos.get(id)?.destroy();
       this.halos.delete(id);
+    }
+  }
+
+  /** Training dummies: a straw figure that rocks when struck, with a damage-per-second readout. */
+  private syncDummy(e: TrainingDummy, v: ActorView | undefined): void {
+    const key = e.variant === 'move' ? 'dummyMove' : e.variant === 'shield' ? 'dummyShield' : 'dummy';
+    if (!v) {
+      v = { sprite: this.scene.add.sprite(e.x, e.y, 'refuge', `${key}0`).setOrigin(0.5, 1), shadow: this.scene.add.image(e.x, e.y, 'fx', 'fx_shadowS').setDepth(D_SHADOW) } as ActorView;
+      this.enemyViews.set(e.id, v);
+    }
+    v.sprite.setFrame(`${key}${e.flash > 0 ? 1 : 0}`).setPosition(Math.round(e.x), Math.round(e.y) + 4).setDepth(e.y);
+    v.shadow.setPosition(Math.round(e.x), Math.round(e.y) + 3);
+    if (e.flash > 0) v.sprite.setTint(0xfff0c0);
+    else v.sprite.clearTint();
+    const dps = e.dps;
+    if (dps > 0 && e.recentHits > 0) {
+      // a small bar over the dummy: longer is more damage per second
+      const w = Math.min(24, Math.round(dps * 3));
+      this.gTop.fillStyle(0x1a2a35, 0.8).fillRect(Math.round(e.x) - 13, Math.round(e.y) - 28, 26, 4);
+      this.gTop.fillStyle(0xe8cf7e, 1).fillRect(Math.round(e.x) - 12, Math.round(e.y) - 27, w, 2);
     }
   }
 
@@ -365,6 +401,25 @@ export class WorldRenderer {
       return [img('lantern').setOrigin(0.5, 1).setPosition(p.x, p.y + 4).setDepth(p.y + 3), glow];
     }
     if (p instanceof Sign) return [img('sign').setOrigin(0.5, 1).setPosition(p.x, p.y + 6).setDepth(p.y + 5)];
+    if (p instanceof Building) {
+      const base = p.y + p.baseY;
+      const im = s.add.image(p.x, base, 'refuge', p.frame).setOrigin(0.5, 1).setDepth(base);
+      if (p.frame === 'heart') {
+        const glow = s.add.image(p.x, base - 40, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xb89cff).setScale(3).setDepth(D_TOP - 22);
+        const mend = s.add.image(p.x, base, 'refuge', 'heartMend').setOrigin(0.5, 1).setDepth(base + 0.5).setBlendMode(Phaser.BlendModes.ADD);
+        return [im, glow, mend];
+      }
+      if (p.frame.startsWith('gate')) {
+        const glow = s.add.image(p.x, base - 24, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0x7a52d6).setScale(2).setDepth(D_TOP - 22);
+        return [im, glow];
+      }
+      if (p.frame === 'forge') {
+        const glow = s.add.image(p.x, base - 18, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9a40).setScale(1.6).setDepth(D_TOP - 22);
+        return [im, glow];
+      }
+      return [im];
+    }
+    if (p instanceof Villager) return [s.add.image(p.x, p.y, 'refuge', `npc${VILLAGER_SPRITE[p.who] ?? 'Kid'}0`).setOrigin(0.5, 1), s.add.image(p.x, p.y, 'fx', 'fx_shadowS').setDepth(D_SHADOW)];
     return [];
   }
 
@@ -413,6 +468,19 @@ export class WorldRenderer {
     } else if (p instanceof Lever) {
       v[0].setFrame(p.pulled ? 'leverOn' : 'lever');
       if (p.interactable) this.drawPrompt(p.x, p.y - 18, p);
+    } else if (p instanceof Building) {
+      if (p.frame === 'heart') {
+        v[1].setAlpha(0.32 + Math.sin(this.time * 1.6) * 0.08);
+        v[2].setAlpha(this.heartMend);
+      } else if (p.frame.startsWith('gate')) v[1].setAlpha(p.frame === 'gate3' ? 0.45 + Math.sin(this.time * 3) * 0.15 : 0.12);
+      else if (p.frame === 'forge') v[1].setAlpha(0.3 + Math.sin(this.time * 9) * 0.05 + Math.sin(this.time * 23) * 0.03);
+    } else if (p instanceof Station) {
+      this.drawPrompt(p.x, p.y - p.hh - (p.station === 'heart' ? 60 : p.station === 'gate' ? 44 : 22), p);
+    } else if (p instanceof Villager) {
+      const frame = `npc${VILLAGER_SPRITE[p.who] ?? 'Kid'}${p.moving ? Math.floor(this.time * 6) % 2 : Math.floor(this.time * 1.5 + p.id) % 2}`;
+      v[0].setFrame(frame).setPosition(Math.round(p.x), Math.round(p.y) + 4).setDepth(p.y).setFlipX(p.facing < 0);
+      v[1].setPosition(Math.round(p.x), Math.round(p.y) + 3);
+      this.drawPrompt(p.x, p.y - 26, p);
     } else if (p instanceof ResinPod) {
       v[0].setVisible(p.ready).setPosition(p.x, p.y + 5).setDepth(p.y + 4).setScale(1 + Math.sin(this.time * 4 + p.x) * 0.04);
       v[1].setVisible(p.ready).setPosition(p.x, p.y - 2).setAlpha(0.35 + Math.sin(this.time * 4) * 0.1);

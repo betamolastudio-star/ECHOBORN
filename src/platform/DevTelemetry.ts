@@ -27,7 +27,21 @@ export type Milestone =
   | 'recallPuzzle'
   | 'knightPhase2'
   | 'knightDefeated'
-  | 'crossingComplete';
+  | 'crossingComplete'
+  | 'refugeEnter'
+  | 'forgeOpened'
+  | 'firstUnlock'
+  | 'firstExpedition'
+  | 'firstExpeditionClear'
+  | 'firstRunMod'
+  | 'firstResidue'
+  | 'stacksEnter'
+  | 'archivistPhase2'
+  | 'archivistPhase3'
+  | 'archivistBacklash'
+  | 'archivistDefeated'
+  | 'endingSeen'
+  | 'firstChallengeRun';
 
 interface Session {
   id: string;

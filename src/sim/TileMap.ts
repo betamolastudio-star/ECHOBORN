@@ -30,6 +30,8 @@ export const GROUND_FLAGS: Record<string, number> = {
   ";": 0, // grass altered by the Fracture
   W: F_WALK | F_SHOT, // ruined wall
   C: F_WALK | F_SHOT, // crystal cluster
+  // The Hollow Refuge
+  u: 0, // warm cobbles
 };
 
 /** What ground to paint under a prop / spawn char. */
@@ -58,6 +60,7 @@ export const PROP_GROUND: Record<string, string> = {
   M: 'q', // star chart
   U: ';', // root bloom
   J: '.', // Rootwood lock
+  Z: 'q', // exit up the Spire (Crossing -> Refuge)
 };
 
 export type MapMarker = { ch: string; tx: number; ty: number; x: number; y: number };

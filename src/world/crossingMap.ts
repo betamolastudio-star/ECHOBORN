@@ -73,7 +73,7 @@ export function buildCrossingRows(): string[] {
   k.rect(43, 8, 46, 28, 'v'); // drift channel
   k.rect(43, 18, 43, 20, 'q'); // court lip west of the channel
   k.rect(50, 10, 56, 12, 'v'); // where the bridge fell
-  k.rect(18, 0, 20, 0, 'v');
+  k.rect(18, 0, 20, 0, 'q'); // the stair beyond the Spire door (to the Refuge)
 
   // --- surface detail: fracture-touched grass and a few greener patches
   for (let y = 0; y < k.h; y++)
@@ -149,5 +149,6 @@ export function buildCrossingRows(): string[] {
   for (let y = 4; y <= 6; y++) P(28, y, 'X'); // Knight's arena lock
   for (let x = 18; x <= 20; x++) P(x, 1, 'G'); // the sealed Spire
   P(16, 2, 'i');
+  P(19, 0, 'Z'); // exit: up the Spire to the Hollow Refuge
   return k.rows();
 }

@@ -64,7 +64,10 @@ export type GameEvent =
   | { t: 'bossPhase'; id: string }
   | { t: 'bossDefeated'; id: string }
   | { t: 'upgradeGained'; id: UpgradeId }
-  | { t: 'areaExit'; to: string };
+  | { t: 'areaExit'; to: string }
+  /** A Refuge station (Forge, Expedition Table, Archive, Heart Crystal, the Archivist's gate). */
+  | { t: 'station'; id: string }
+  | { t: 'talk'; id: string };
 
 export class World {
   tick = 0;
@@ -84,7 +87,7 @@ export class World {
   /** Optional scripted hook run every tick (encounters, hints). */
   script: ((w: World) => void) | null = null;
   /** Current objective shown in the HUD and guided by the wisp. */
-  objective: { text: string; x: number; y: number } | null = null;
+  objective: { text: string; x: number; y: number; params?: Record<string, string | number> } | null = null;
 
   constructor(map: TileMap, px: number, py: number, seed = 1) {
     this.map = map;

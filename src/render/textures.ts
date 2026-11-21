@@ -5,9 +5,43 @@ import { buildFx2 } from '../art/fx2.ts';
 import { buildFx } from '../art/fx.ts';
 import { buildHeroAtlas } from '../art/hero.ts';
 import { buildProps } from '../art/props.ts';
+import { buildRefuge } from '../art/refuge.ts';
+import { PAL } from '../art/palette.ts';
 import { paintTallGrass, paintTree, paintWaterShimmer } from '../art/world.ts';
 
 type FrameMap = Record<string, [number, number, number, number]>;
+
+/** Cosmetic scarves: the hero atlas with the scarf's three colours swapped. */
+export const SCARVES: Record<string, [number, number, number]> = {
+  scarf_ember: [0xe0573a, 0xffa070, 0x9c3220],
+  scarf_void: [0x8a5ad6, 0xc8a8ff, 0x5a3496],
+  scarf_gold: [0xe0b14f, 0xfff0a0, 0xa6762f],
+};
+
+function recolor(src: HTMLCanvasElement, [base, light, dark]: [number, number, number]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(src, 0, 0);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const swap = new Map<number, number>([
+    [PAL.scarf, base],
+    [PAL.scarfLight, light],
+    [PAL.scarfDark, dark],
+  ]);
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const to = swap.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    if (to === undefined) continue;
+    d[i] = (to >> 16) & 255;
+    d[i + 1] = (to >> 8) & 255;
+    d[i + 2] = to & 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
 
 export function addSheet(scene: Phaser.Scene, key: string, canvas: HTMLCanvasElement, frames: FrameMap): void {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -26,6 +60,7 @@ function strip(canvas: HTMLCanvasElement, n: number, prefix: string): FrameMap {
 export function registerTextures(scene: Phaser.Scene): void {
   const hero = buildHeroAtlas();
   addSheet(scene, 'hero', hero.canvas, hero.frames);
+  for (const [id, cols] of Object.entries(SCARVES)) addSheet(scene, `hero_${id}`, recolor(hero.canvas, cols), hero.frames);
   for (const [key, build] of [
     ['emberling', buildEmberling],
     ['skitterling', buildSkitterling],
@@ -45,6 +80,8 @@ export function registerTextures(scene: Phaser.Scene): void {
   addSheet(scene, 'fx', fx.canvas, fx.frames);
   const fx2 = buildFx2();
   addSheet(scene, 'fx2', fx2.canvas, fx2.frames);
+  const refuge = buildRefuge();
+  addSheet(scene, 'refuge', refuge.canvas, refuge.frames);
   for (let v = 0; v < 2; v++) {
     const c = paintTree(v);
     addSheet(scene, `tree${v}`, c, { t: [0, 0, c.width, c.height] });

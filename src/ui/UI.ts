@@ -27,20 +27,22 @@ export interface CodexOpts {
   /** Star Chart upgrade: names of untried fusions are visible. */
   revealNames: boolean;
   upgrades: readonly UpgradeId[];
+  /** Window title (the Refuge's Forge opens the same view). */
+  title?: string;
   setSlots: (s: [EchoId | null, EchoId | null]) => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { damage: 'Damage', control: 'Control', mobility: 'Mobility', defense: 'Defense', utility: 'Utility' };
 const CATEGORY_LABEL: Record<string, string> = { flame: 'Flame', force: 'Force', space: 'Space', time: 'Time' };
 
-const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
+export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
   if (html) el.innerHTML = html;
   return el;
 };
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const ICON_PAUSE = '<svg viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="1" y="1" width="2" height="6" fill="currentColor"/><rect x="5" y="1" width="2" height="6" fill="currentColor"/></svg>';
 const ICON_BOOK = '<svg viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="1" y="1" width="6" height="6" fill="currentColor"/><rect x="2" y="2" width="4" height="1" fill="#1a2a35"/><rect x="2" y="4" width="3" height="1" fill="#1a2a35"/><rect x="1" y="6" width="6" height="1" fill="#a9bdb4"/></svg>';
@@ -331,7 +333,7 @@ export class UI {
     return this.modalOpen !== null;
   }
 
-  private open(content: HTMLElement, onKey?: (e: KeyboardEvent) => void): () => void {
+  open(content: HTMLElement, onKey?: (e: KeyboardEvent) => void): () => void {
     this.closeModal();
     const veil = h('div', 'veil');
     veil.append(content);
@@ -358,7 +360,7 @@ export class UI {
     v?._close?.();
   }
 
-  private confirmKeys = (e: KeyboardEvent) => e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyJ';
+  confirmKeys = (e: KeyboardEvent) => e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyJ';
 
   echoGained(id: EchoId): Promise<void> {
     const info = ECHOES[id];
@@ -498,7 +500,7 @@ export class UI {
       // ---------- right: the 8x8 fusion matrix
       const right = h('div', 'codex-right');
       const found = allFusions().filter((f) => o.discovered.has(fusionId(f.carrier, f.infusion))).length;
-      right.innerHTML = `<h3>Fusions <span class="count">${found} of ${allFusions().length}</span></h3><p class="matrix-help">Rows are the first echo, columns the second. Tap a pair to equip it.</p>`;
+      right.innerHTML = `${o.title ? `<div class="rarity mythic forge-title">${esc(o.title)}</div>` : ''}<h3>Fusions <span class="count">${found} of ${allFusions().length}</span></h3><p class="matrix-help">Rows are the first echo, columns the second. Tap a pair to equip it.</p>`;
       const m = h('div', 'matrix');
       m.append(h('span', 'mh'));
       for (const c of ALL_ECHOES) m.append(h('span', 'mh', `<img alt="${ECHOES[c].name}" src="${glyphUrl(c, !o.owned.has(c))}">`));

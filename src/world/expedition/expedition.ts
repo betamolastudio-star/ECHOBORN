@@ -131,20 +131,14 @@ export function createExpedition(save: SaveData, plan: ExpeditionPlan, runId: nu
   const finale = layout.rooms.find((r) => r.role === 'finale')!;
   const solved = new Set<string>();
 
-  let lastFusion: string | null = null;
-  let lastFusionT = -9;
-  const eliteHp = new Map<number, number>();
   const entered = new Set<number>();
 
   world.script = (wd) => {
     if (run.startT === 0) run.startT = wd.time || 0.0001;
     for (const enc of encounters) enc.update(wd);
     for (const e of wd.events) {
-      if (e.t === 'cast' && e.infusion) {
-        lastFusion = `${e.carrier}>${e.infusion}`;
-        lastFusionT = wd.time;
-        run.fusions.add(lastFusion);
-      } else if (e.t === 'cast') run.fusions.add(e.carrier);
+      if (e.t === 'cast' && e.infusion) run.fusions.add(`${e.carrier}>${e.infusion}`);
+      else if (e.t === 'cast') run.fusions.add(e.carrier);
       else if (e.t === 'playerHurt') run.hits++;
       else if (e.t === 'fragment') run.fragments++;
       else if (e.t === 'secretFound') run.secret = true;
@@ -153,13 +147,6 @@ export function createExpedition(save: SaveData, plan: ExpeditionPlan, runId: nu
         solved.add(e.id);
         for (const g of wd.props) if (g instanceof Gate && g.group === e.id) g.setOpen(wd, true);
       }
-    }
-    // the "Twofold" challenge: which fusions hurt each elite
-    for (const en of wd.enemies) {
-      if (!en.elite || en.dead) continue;
-      const prev = eliteHp.get(en.id) ?? en.hp;
-      if (en.hp < prev && lastFusion && wd.time - lastFusionT < 1.2) en.fusionHits.add(lastFusion);
-      eliteHp.set(en.id, en.hp);
     }
     // entering a room: a checkpoint for the second chance, and the fork choice
     const p = wd.player;

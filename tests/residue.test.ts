@@ -196,3 +196,60 @@ test('training dummies never die, count damage, and the shielded one only takes 
   assert.equal(s.receiveHit(w, { dmg: 2, team: 'player', sx: 260, sy: 200, knock: 0 }), 0, 'blocked from the south');
   assert.ok(s.receiveHit(w, { dmg: 2, team: 'player', sx: 260, sy: 160, knock: 0 }) > 0, 'lands from the north');
 });
+
+// ------------------------------------------------------------------ code review regressions
+
+test('review: a splitting elite\'s Skitterlings belong to its encounter (the room stays locked until they fall)', async () => {
+  const { EncounterRun } = await import('../src/world/area.ts');
+  const w = arena();
+  const enc = new EncounterRun({ id: 'x:1', area: [1, 1, 30, 20], waves: [[{ k: 's', x: 12, y: 11, elite: 'splitting' }]] }, false);
+  w.player.x = w.player.px = 150;
+  w.player.y = w.player.py = 150;
+  w.script = (wd) => enc.update(wd);
+  for (let i = 0; i < 60; i++) w.step({ ...emptyInput() });
+  assert.equal(enc.state, 'active');
+  const elite = enc.enemies[0];
+  elite.die(w);
+  for (let i = 0; i < 5; i++) w.step({ ...emptyInput() });
+  assert.equal(enc.state, 'active', 'two Skitterlings are still alive');
+  for (const e of w.enemies) if (!e.dead) e.die(w);
+  for (let i = 0; i < 5; i++) w.step({ ...emptyInput() });
+  assert.equal(enc.state, 'done');
+});
+
+test('review: Twofold counts the fusion that lands the killing blow', () => {
+  const w = arena();
+  const el = makeElite(ENEMY_FACTORY.h(200, 180), 'hasty');
+  el.active = true;
+  el.state = 'idle';
+  w.addEnemy(el);
+  w.lastFusion = { id: 'ember>blink', t: w.time };
+  el.receiveHit(w, { dmg: 1, team: 'player', sx: 150, sy: 180, knock: 0 });
+  w.lastFusion = { id: 'pulse>ember', t: w.time };
+  el.receiveHit(w, { dmg: el.hp + 50, team: 'player', sx: 150, sy: 180, knock: 0 });
+  const ev = w.events.find((e) => e.t === 'enemyKilled') as { fusions?: number } | undefined;
+  assert.equal(ev?.fusions, 2);
+});
+
+test('review: buying the training grounds adds them to the Refuge at once', async () => {
+  const { createRefuge, addTraining } = await import('../src/world/refuge.ts');
+  const { newSave } = await import('../src/game/save.ts');
+  const a = createRefuge(newSave());
+  const count = () => a.world.enemies.filter((e) => e.kind === 'dummy').length;
+  assert.equal(count(), 1);
+  addTraining(a.world);
+  addTraining(a.world);
+  assert.equal(count(), 3, 'moving and shielded dummies, once');
+  assert.ok(a.world.props.some((p) => (p as { station?: string }).station === 'spar'));
+});
+
+test('review: at three modifiers a new one replaces the oldest', () => {
+  const p = arena().player;
+  p.addMod('fractured');
+  p.addMod('stable');
+  p.addMod('weaver');
+  p.removeMod('fractured');
+  p.addMod('bulwark');
+  assert.deepEqual([...p.mods], ['stable', 'weaver', 'bulwark']);
+  assert.equal(p.ms.extraDamageTaken, 0, 'the removed modifier no longer applies');
+});

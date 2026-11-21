@@ -73,6 +73,29 @@ I test verificano che:
 - esista almeno una fusione forte in controllo (≥ 4 s), una in mobilità (≥ 50 px) e almeno 6 difensive;
 - tutte le 56 firme di comportamento siano distinte, e l'inversione di ogni coppia ne cambi sempre la firma.
 
+## Echo Residue (Fase 4)
+Alcuni lanci lasciano una traccia visibile nel mondo. È attiva solo nei contenuti post-Crossing (Rifugio, spedizioni, Stacks): Grove e Crossing mantengono le regole della Fase 3. Codice: [src/sim/residue.ts](../src/sim/residue.ts).
+
+| Residuo | Lasciato da (vettore) | Effetto proprio |
+|---|---|---|
+| Rift | Blink (punto di partenza) | entrandoci ti riporta al punto di arrivo; anche i nemici possono usarlo |
+| Cinder | Impatto di Ember, schivata con Glass Step | brucia i nemici che ci stanno sopra (0,5 danni ogni 0,5 s, tag fuoco) |
+| Node | Mirror (dove il doppio svanisce) | il prossimo lancio fatto al suo interno è più forte del 30% (il nodo si consuma) |
+
+Interazioni:
+- un'onda di **Pulse** lo destabilizza: esplosione di 2 danni in 28 px; un Node ripristina anche 25 di risonanza;
+- una catena di **Anchor** lo fissa per 12 s; i residui fissati premono le prese degli enigmi;
+- un disco di **Recall** lo raccoglie e lo deposita ai piedi del giocatore quando torna;
+- un doppio di **Mirror** che lo attraversa lo riattiva a metà potenza;
+- gli **Echo Warden** se ne nutrono e ottengono uno scudo di 3 colpi;
+- un'esplosione di residuo rompe i **muri crepati** delle nicchie segrete.
+
+Regole e limiti:
+- durata 5 s (10 con Residue Weaver), al massimo 4 attivi (6 con Residue Weaver): quando si supera il limite svanisce il più vecchio;
+- sono effetti deterministici della simulazione, non vengono salvati, e un cambio d'area li cancella.
+
+Test: [tests/residue.test.ts](../tests/residue.test.ts).
+
 ## Tabella delle 56 fusioni
 Generata da `node tools/fusion-table.ts`: i nomi e le descrizioni vengono dai dati del gioco, i numeri dal profilo misurato. "Test ✔" significa che la coppia:
 - si lancia e si risolve senza effetti pendenti;

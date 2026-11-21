@@ -67,6 +67,8 @@ export class EncounterRun {
       if (this.betweenT <= 0) this.spawnWave(world);
       return;
     }
+    // enemies spawned mid-fight (a splitting elite's Skitterlings) belong to this encounter too
+    for (const en of world.enemies) if (en.encounter === this.def.id && !en.removed && !this.enemies.includes(en)) this.enemies.push(en);
     const alive = this.enemies.filter((en) => !en.dead);
     if (this.wave === 0 && this.def.drop && alive.length === 1 && !world.player.owned.has(this.def.drop)) alive[0].dropEcho = this.def.drop;
     if (alive.length === 0) {

@@ -11,7 +11,7 @@ import type { GameEvent } from '../sim/World.ts';
 import type { Area, AreaId } from '../world/area.ts';
 import { createCrossing } from '../world/crossing.ts';
 import { createGrove } from '../world/grove.ts';
-import { createRefuge, villagerLine } from '../world/refuge.ts';
+import { addTraining, createRefuge, villagerLine } from '../world/refuge.ts';
 import { L } from '../i18n/index.ts';
 import { buyUnlock, dailyPlan, dateKey, stacksOpen } from '../game/meta.ts';
 import { ALL_MODES, type ModeId } from '../game/save.ts';
@@ -24,7 +24,7 @@ import { completeChallenge, completeRun, failRun, MODES, BOSS_SHARDS, claim, can
 import { enableResidue } from '../sim/residue.ts';
 import { Altar } from '../sim/runProps.ts';
 import { results, rewardChoice, surgeChoice } from '../ui/RunUI.ts';
-import { RUN_MODS } from '../sim/runmods.ts';
+import { MAX_RUN_MODS, RUN_MODS } from '../sim/runmods.ts';
 
 const STEP_MS = DT * 1000;
 const NEW_ECHOES: readonly EchoId[] = ['thorn', 'anchor', 'orbit', 'recall'];
@@ -38,9 +38,13 @@ export interface SceneData {
   runId?: number;
   /** Play the Heart Crystal mending (after the Archivist falls for the first time). */
   ending?: boolean;
+  /** How mended the Heart looked before the ending (so the sequence shows the change). */
+  mendFrom?: number;
 }
 
 let visibilityHooked = false;
+/** A language picked during an expedition: applied (page reload) on the way back to the Refuge. */
+let pendingLocaleReload = false;
 
 export function createArea(id: AreaId, s: Services, from: AreaId | null, data: SceneData = {}): Area {
   switch (id) {
@@ -85,6 +89,8 @@ export class GameScene extends Phaser.Scene {
   private camX = 0;
   private camY = 0;
   private lastObjective = '';
+  /** A card that must be answered is open (results, story, altar): Pause and Codex leave it alone. */
+  private mustAnswer = false;
 
   constructor() {
     super('game');
@@ -104,6 +110,7 @@ export class GameScene extends Phaser.Scene {
     this.lastHintAt = -99;
     this.saveTimer = 0;
     this.lastObjective = '';
+    this.mustAnswer = false;
   }
 
   create(data: SceneData = {}): void {
@@ -129,7 +136,7 @@ export class GameScene extends Phaser.Scene {
 
     const shattered = areaId === 'expedition' && (this.area as ExpeditionArea).plan.env === 'shattered';
     this.view = new WorldRenderer(this, world, audio, areaId, areaId === 'crossing' || areaId === 'stacks' || shattered ? 'crossing' : 'grove');
-    this.view.heartMend = save.story.archivist ? 1 : save.keys.length / 6;
+    this.view.heartMend = data.ending ? (data.mendFrom ?? 0.5) : save.story.archivist ? 1 : save.keys.length / 6;
     this.view.setScarf(save.cosmetic);
     this.view.shakeEnabled = save.settings.shake;
     this.view.onBossIntro = (name) => ui.banner(name);
@@ -157,12 +164,24 @@ export class GameScene extends Phaser.Scene {
     ui.onCodexClick = () => this.toggleCodex();
     ui.onPauseClick = () => this.togglePause();
     ui.onLocaleChange = (l) => {
-      // every label is rebuilt in the new language: save, then reload where you are
+      // every label is rebuilt in the new language: save, then reload where you are.
+      // During an expedition a reload would abandon the run: the change waits for the Refuge.
       save.settings.locale = l;
       this.persist(true);
       this.s.store.flush();
-      location.reload();
+      const inRun = this.area.id === 'expedition' && !(this.area as ExpeditionArea).run.finished;
+      if (inRun) {
+        pendingLocaleReload = true;
+        ui.hint(L('The new language applies when you return to the Refuge.'), 4000);
+      }
+      else location.reload();
     };
+    // a language picked during an expedition takes effect on the way home
+    if (areaId === 'refuge' && pendingLocaleReload) {
+      pendingLocaleReload = false;
+      this.s.store.flush();
+      location.reload();
+    }
     ui.onModal = (open) => {
       tele.menuOpen(open);
       if (!open) this.menuOpen = false;
@@ -514,6 +533,7 @@ export class GameScene extends Phaser.Scene {
           save,
           (uid) => {
             if (buyUnlock(save, uid) === 'ok') {
+              if (uid === 'training') addTraining(this.area.world);
               audio.play('unlock');
               tele.mark('firstUnlock');
               this.applyMeta();
@@ -539,7 +559,7 @@ export class GameScene extends Phaser.Scene {
         expeditionTable(ui, {
           save,
           plans,
-          daily: makePlan(d.mode, d.seed, { daily: true }),
+          daily: { ...makePlan(d.mode, d.seed, { daily: true }), day: today },
           dailyDone: save.daily === today,
           challengeUnlocked: save.story.archivist,
           launch: (plan) => this.startExpedition(plan),
@@ -602,11 +622,19 @@ export class GameScene extends Phaser.Scene {
     if (!altar || altar.used || ui.modal) return;
     const p = ex.world.player;
     this.menuOpen = true;
+    this.mustAnswer = true;
     if (altar.variant === 'mods') {
       const offers = ex.offers.filter((m) => !p.mods.has(m));
       void rewardChoice(ui, offers.length ? offers : ex.offers, [...p.mods]).then((id) => {
+        this.mustAnswer = false;
         altar.consume();
-        if (p.mods.size < 3) p.addMod(id);
+        // at the cap, the new modifier replaces the oldest one (and says so)
+        if (p.mods.size >= MAX_RUN_MODS) {
+          const oldest = [...p.mods][0];
+          p.removeMod(oldest);
+          ui.hint(L('Three modifiers at most: {new} replaces {old}.', { new: L(RUN_MODS[id].name), old: L(RUN_MODS[oldest as keyof typeof RUN_MODS]?.name ?? oldest) }), 4500);
+        }
+        p.addMod(id);
         if (!save.modsFound.includes(id)) save.modsFound.push(id);
         p.heal(p.maxHp);
         audio.play('unlock');
@@ -615,6 +643,7 @@ export class GameScene extends Phaser.Scene {
       });
     } else if (altar.variant === 'surge' && ex.surgeOffer) {
       void surgeChoice(ui, ex.surgeOffer, p.slots).then((c) => {
+        this.mustAnswer = false;
         altar.consume();
         if (!c) return;
         p.owned.delete(p.slots[c.slot]!);
@@ -633,7 +662,7 @@ export class GameScene extends Phaser.Scene {
     const { save, ui, tele, audio, cg } = this.s;
     const time = ex.world.time - ex.run.startT;
     const p = ex.world.player;
-    const today = dateKey(new Date());
+    const today = ex.plan.day ?? dateKey(new Date());
     const surgeFusions = [...ex.run.fusions].filter((f) => f.includes('>')).length;
     const summary: RunSummary = { mode: ex.plan.mode, challenge: ex.plan.challenge, daily: ex.plan.daily, elites: ex.run.elites, fragments: ex.run.fragments, risky: ex.run.risky, distinctFusions: surgeFusions, hits: ex.run.hits };
     const done: string[] = [];
@@ -658,6 +687,7 @@ export class GameScene extends Phaser.Scene {
     save.runs.active = null;
     this.persist(true);
     this.menuOpen = true;
+    this.mustAnswer = true;
     void results(ui, {
       cleared,
       modeName: L(MODES[ex.plan.mode].name),
@@ -670,13 +700,18 @@ export class GameScene extends Phaser.Scene {
       challenges: done,
       newKey: res.newKey,
       next: this.nextGoals(),
-    }).then(() => this.leaveTo('refuge'));
+    }).then(() => {
+      this.mustAnswer = false;
+      this.leaveTo('refuge');
+    });
   }
 
   /** The Archivist falls: the story, the reward (once), then home to watch the Heart mend. */
   private async archivistDefeated(): Promise<void> {
     const { save, ui } = this.s;
     const first = !save.story.archivist;
+    this.mustAnswer = true;
+    const mendFrom = Math.min(0.5, save.keys.length / 6);
     if (first) {
       save.story.archivist = true;
       claim(save, 'boss:archivist', BOSS_SHARDS.archivist);
@@ -690,9 +725,11 @@ export class GameScene extends Phaser.Scene {
         ],
         L('Return to the Refuge'),
       );
-      this.leaveTo('refuge', { ending: true } as { plan?: ExpeditionPlan; runId?: number; ending?: boolean });
+      this.mustAnswer = false;
+      this.leaveTo('refuge', { ending: true, mendFrom });
     } else {
       await storyPages(ui, [{ kicker: L('The Archivist'), title: L('Read again'), text: L('The pages settle. It will be waiting, as it always is.') }], L('Return to the Refuge'));
+      this.mustAnswer = false;
       this.leaveTo('refuge');
     }
   }
@@ -756,7 +793,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Short, non-narrative transition: fade, save, rebuild the scene in the next area. */
-  private leaveTo(to: AreaId, extra: { plan?: ExpeditionPlan; runId?: number; ending?: boolean } = {}): void {
+  private leaveTo(to: AreaId, extra: { plan?: ExpeditionPlan; runId?: number; ending?: boolean; mendFrom?: number } = {}): void {
     if (this.leaving) return;
     const { save, ui, tele, cg } = this.s;
     this.leaving = true;
@@ -918,7 +955,7 @@ export class GameScene extends Phaser.Scene {
   private togglePause(): void {
     const { ui } = this.s;
     if (ui.modal) {
-      if (this.menuOpen) ui.closeModal();
+      if (this.menuOpen && !this.mustAnswer) ui.closeModal();
       return;
     }
     this.menuOpen = true;
@@ -944,7 +981,7 @@ export class GameScene extends Phaser.Scene {
   private toggleCodex(title?: string): void {
     const { ui, save, tele } = this.s;
     if (ui.modal) {
-      if (this.menuOpen) ui.closeModal();
+      if (this.menuOpen && !this.mustAnswer) ui.closeModal();
       return;
     }
     this.menuOpen = true;
@@ -960,7 +997,8 @@ export class GameScene extends Phaser.Scene {
       title,
       setSlots: (slots) => {
         p.slots = slots;
-        save.slots = [slots[0], slots[1]];
+        const borrowed = this.area.id === 'expedition' && (this.area as ExpeditionArea).plan.mode === 'surge';
+        if (!borrowed) save.slots = [slots[0], slots[1]];
         this.s.audio.play('uiOk');
         this.persist();
       },

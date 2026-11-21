@@ -124,6 +124,15 @@ export function villagerLine(who: string, save: SaveData): string {
   return '...';
 }
 
+/** The training ground upgrade: a moving and a shielded dummy, and the sparring circle. */
+export function addTraining(world: World): void {
+  if (world.enemies.some((e) => e instanceof TrainingDummy && e.variant === 'move')) return;
+  const T = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
+  world.addEnemy(new TrainingDummy(T(10, 26).x, T(10, 26).y, 'move'));
+  world.addEnemy(new TrainingDummy(T(14, 28).x, T(14, 28).y, 'shield'));
+  world.addProp(new Station(T(13, 31).x, T(13, 31).y, 'spar', 8, 4, N('Spar')));
+}
+
 export function createRefuge(save: SaveData, from: string | null = null): Area {
   const map = new TileMap(buildRefugeRows());
   const marker = (ch: string) => map.markers.find((q) => q.ch === ch)!;
@@ -190,19 +199,15 @@ export function createRefuge(save: SaveData, from: string | null = null): Area {
   st('archive', 37, 9, 8, 4, N('Archive'));
   st('heart', 25, 20, 14, 18, N('Heart Crystal'));
   st('gate', 25, 5, 16, 4, N('The gate'));
-  if (hasUnlock(save, 'training')) st('spar', 13, 31, 8, 4, N('Spar'));
+
 
   // the Heart Crystal is solid; the gate is solid until three keys are set
   world.addProp(new Building(T(25, 20).x, T(25, 20).y + 2, 'heart', 10, 6));
   world.addProp(new Building(T(25, 4).x, T(25, 4).y, stacksOpen(save) ? 'gate3' : `gate${save.keys.length}`, 22, 6, true));
 
-  // training dummies
-  const dummies = [new TrainingDummy(T(7, 28).x, T(7, 28).y, 'still')];
-  if (hasUnlock(save, 'training')) {
-    dummies.push(new TrainingDummy(T(10, 26).x, T(10, 26).y, 'move'));
-    dummies.push(new TrainingDummy(T(14, 28).x, T(14, 28).y, 'shield'));
-  }
-  for (const d of dummies) world.addEnemy(d);
+  // training dummies (the full training ground is a Heart Crystal unlock)
+  world.addEnemy(new TrainingDummy(T(7, 28).x, T(7, 28).y, 'still'));
+  if (hasUnlock(save, 'training')) addTraining(world);
 
   // villagers
   world.addProp(new Villager(T(14, 16).x, T(14, 16).y, 'smith', 16));
@@ -225,6 +230,7 @@ export function createRefuge(save: SaveData, from: string | null = null): Area {
     encounters,
     onPlayerDied() {
       resetAfterDeath(world, encounters);
+      for (const e of world.enemies) if (!e.passive) e.removed = true;
     },
     hint: () => null,
   };

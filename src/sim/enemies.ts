@@ -149,6 +149,7 @@ export abstract class Enemy extends Actor {
       }
     }
     const h = this.vulnerable > 0 ? { ...hit, dmg: hit.dmg * 1.5 } : hit;
+    if (this.elite && hit.team === 'player' && world.lastFusion && world.time - world.lastFusion.t < 1.2) this.fusionHits.add(world.lastFusion.id);
     const dealt = super.receiveHit(world, h);
     if (dealt > 0 && !this.dead) this.onHurt(world, hit);
     return dealt;

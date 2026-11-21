@@ -576,4 +576,6 @@ export const IT: Readonly<Record<string, string>> = {
   "Star Chart": "Mappa Stellare",
   "The Codex reveals the names of every fusion you have not tried yet.": "Il Codex rivela il nome di ogni fusione che non hai ancora provato.",
   "An island over the void": "Un’isola sopra il vuoto",
+  "Three modifiers at most: {new} replaces {old}.": "Al massimo tre modificatori: {new} sostituisce {old}.",
+  "The new language applies when you return to the Refuge.": "La nuova lingua si applica quando torni al Rifugio.",
 };

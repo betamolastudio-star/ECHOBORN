@@ -17,6 +17,8 @@ export interface ExpeditionPlan {
   challenge: boolean;
   daily: boolean;
   premod: string | null;
+  /** Daily Fracture: the calendar day of its chart (a run that crosses midnight still counts for that day). */
+  day?: string;
 }
 
 /** Small, fast string/number hash (FNV-1a) used for seeds. */

@@ -33,6 +33,9 @@ export async function phase4(ctx) {
       if (on)
         window.__qaAssist = setInterval(() => {
           for (const e of window.__echoborn.world.enemies) if (e.active && !e.dead && !e.passive) e.hp = Math.min(e.hp, 1);
+          // declared QA assist also keeps the bot alive (its reaction time is the limit, not the game)
+          const p = window.__echoborn.world.player;
+          if (p.state !== 'dead') p.hp = p.maxHp;
         }, 100);
     }, on);
   /** Walks to a station's spot (tile coords) and presses the interact key. */
@@ -110,6 +113,8 @@ export async function phase4(ctx) {
   /** Plays the current expedition room by room. Returns 'clear', 'fail' or 'stuck'. */
   const playExpedition = async (label, assisted = false) => {
     if (assisted) await assist(true);
+    const before = (await save()).runs.completed;
+    const outcome = async () => ((await save()).runs.completed > before ? 'clear' : 'fail');
     const lay = await ev(() => {
       const a = window.__echoborn.area;
       return a.layout.rooms.map((r) => ({ i: r.index, role: r.role, x0: r.x0, y0: r.y0, waves: r.waves.length }));
@@ -176,19 +181,18 @@ export async function phase4(ctx) {
     }
     if (assisted) await assist(false);
     for (let i = 0; i < 30; i++) {
-      if ((await ev(() => window.__echoborn.area.id)) === 'refuge' && !(await modalText())) return 'fail';
+      if ((await ev(() => window.__echoborn.area.id)) === 'refuge' && !(await modalText())) return outcome();
       const t = await modalText();
       if (t.includes('Expedition cleared') || t.includes('The echo fades')) {
         await shotOnce(`p4-results-${label}`);
-        const cleared = t.includes('Expedition cleared');
         await clickText('Return to the Refuge');
         await areaIs('refuge', 30000);
-        return cleared ? 'clear' : 'fail';
+        return outcome();
       }
       if (t) await clickText('');
       await wait(500);
     }
-    return 'stuck';
+    return (await ev(() => window.__echoborn.area.id)) === 'refuge' ? outcome() : 'stuck';
   };
 
   /** Lost Memories vault: leave a cinder on each socket with Ember, fix it with Anchor. */

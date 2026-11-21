@@ -83,6 +83,11 @@ export class Player extends Actor {
     this.recompute();
   }
 
+  removeMod(id: string): void {
+    this.mods.delete(id);
+    this.recompute();
+  }
+
   /** Adds a run modifier for the current expedition. */
   addMod(id: string): void {
     this.mods.add(id);
@@ -345,6 +350,7 @@ export class Player extends Actor {
     }
     world.recorder.pushAction({ tick: world.tick, kind: 'cast', angle: this.aimAngle, tx, ty, carrier });
     const power = this.ms.powerMul * (this.overtureReady ? 1.6 : 1) * (world.onResidue ? nodeBonus(world) : 1);
+    if (infusion) world.lastFusion = { id: `${carrier}>${infusion}`, t: world.time };
     this.overtureReady = false;
     castEcho(world, { carrier, infusion, x: this.x, y: this.y, angle: this.aimAngle, tx, ty, power, replay: false });
     world.events.push({ t: 'cast', carrier, infusion });

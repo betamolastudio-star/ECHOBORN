@@ -98,6 +98,8 @@ export class World {
    * Echo Residue hook (see residue.ts). Null in areas without residue (the Grove and the
    * Crossing keep their Phase 3 rules); installed by enableResidue().
    */
+  /** The last fusion cast and when (the "Twofold" challenge counts fusions per elite). */
+  lastFusion: { id: string; t: number } | null = null;
   onResidue: ((kind: 'rift' | 'cinder' | 'node', x: number, y: number, x2?: number, y2?: number) => void) | null = null;
   /** Current objective shown in the HUD and guided by the wisp. */
   objective: { text: string; x: number; y: number; params?: Record<string, string | number> } | null = null;

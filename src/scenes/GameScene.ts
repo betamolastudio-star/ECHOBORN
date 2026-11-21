@@ -4,9 +4,8 @@ import { lerp } from '../core/math.ts';
 import type { SavedArea } from '../game/save.ts';
 import { services, type Services } from '../game/services.ts';
 import { WorldRenderer } from '../render/WorldRenderer.ts';
-import { allFusions, ECHOES, fusionId, getFusion } from '../sim/echo/data.ts';
+import { allFusions, ECHOES, fusionId } from '../sim/echo/data.ts';
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
-import { UPGRADES } from '../sim/upgrades.ts';
 import type { GameEvent } from '../sim/World.ts';
 import type { Area, AreaId } from '../world/area.ts';
 import { createCrossing } from '../world/crossing.ts';
@@ -168,6 +167,14 @@ export class GameScene extends Phaser.Scene {
     const world = this.area.world;
     const dt = Math.min(delta, 100) / 1000;
     tele.frame(dt, !this.paused);
+    // safety net: a "menu open" flag with no visible window, or a frozen player with no
+    // pending card, would block the game for good. Heal it and leave a trace.
+    if (this.menuOpen && !ui.modal) {
+      console.warn('[echoborn] menu flag without a window: resuming');
+      this.menuOpen = false;
+      this.syncGameplayState();
+    }
+    if (world.player.frozen && this.beatsPending === 0) world.player.frozen = false;
 
     if (!this.paused) {
       this.acc += Math.min(delta, 250);
@@ -359,8 +366,6 @@ export class GameScene extends Phaser.Scene {
       case 'areaExit':
         this.leaveTo(e.to as AreaId);
         break;
-      case 'groveComplete':
-        break;
     }
   }
 
@@ -436,9 +441,7 @@ export class GameScene extends Phaser.Scene {
     const fighting = this.area.world.enemies.some((e) => e.active && !e.dead);
     if (save.fusions.length === 1) cg.happytime();
     if (save.fusions.length === 1 && !fighting) await ui.fusionReveal(a, b);
-    else ui.discovery(a, b, save.fusions.length, allFusions().length);
-    void getFusion;
-  }
+    else ui.discovery(a, b, save.fusions.length, allFusions().length);  }
 
   private contextHints(): void {
     const world = this.area.world;
@@ -579,4 +582,3 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-export { UPGRADES };

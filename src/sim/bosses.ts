@@ -1,5 +1,5 @@
-import { DT, TILE } from '../config/balance.ts';
-import { angleTo, dist } from '../core/math.ts';
+import { DT } from '../config/balance.ts';
+import { angleDiff, angleTo, dist } from '../core/math.ts';
 import type { Hit } from './Actor.ts';
 import { EnemyBomb } from './echo/effects.ts';
 import { Enemy } from './enemies.ts';
@@ -34,10 +34,28 @@ abstract class Boss extends Enemy {
     world.hitStop(0.25);
     world.events.push({ t: 'enemyKilled', kind: this.kind });
     world.events.push({ t: 'bossDefeated', id: this.kind });
-    world.addPickup(new Pickup(this.x - 10, this.y + 4, 'upgrade', null, this.reward));
-    if (this.fallbackEcho && !world.player.owned.has(this.fallbackEcho)) world.addPickup(new Pickup(this.x + 10, this.y + 4, 'echo', this.fallbackEcho));
+    dropBossRewards(world, this.x, this.y, this.reward, this.fallbackEcho);
   }
 }
+
+/**
+ * Boss rewards: the upgrade, plus Thorn if the player still lacks it. Also used on
+ * load, so rewards left on the ground are never lost to a reload or an area change.
+ */
+export function dropBossRewards(world: World, x: number, y: number, reward: UpgradeId, echo: 'thorn' | null): void {
+  const near = (dx: number) => world.findFreeNear(x + dx, y + 4, 4) ?? { x: world.player.x, y: world.player.y };
+  if (!world.player.upgrades.has(reward) && !world.pickups.some((p) => p.upgrade === reward)) {
+    const a = near(-10);
+    world.addPickup(new Pickup(a.x, a.y, 'upgrade', null, reward));
+  }
+  if (echo && !world.player.owned.has(echo) && !world.pickups.some((p) => p.echo === echo)) {
+    const b = near(10);
+    world.addPickup(new Pickup(b.x, b.y, 'echo', echo));
+  }
+}
+
+/** Which upgrade each boss encounter gives (used to restore unclaimed rewards). */
+export const BOSS_REWARD: Record<string, UpgradeId> = { rootbound: 'heartwood', 'c:knight': 'sigil' };
 
 // ------------------------------------------------------------------ Rootbound Sentinel
 
@@ -54,7 +72,7 @@ export class RootboundSentinel extends Boss {
   exhausted = 0;
 
   constructor(x: number, y: number) {
-    super(x, y, 16, 60);
+    super(x, y, 16, 110);
     this.knockResist = 1;
     this.boss = 'The Rootbound Sentinel';
   }
@@ -190,7 +208,7 @@ export class FracturedKnight extends Boss {
   private dashTo = { x: 0, y: 0 };
 
   constructor(x: number, y: number) {
-    super(x, y, 10, 90);
+    super(x, y, 10, 100);
     this.knockResist = 0.85;
     this.boss = 'The Fractured Knight';
   }
@@ -224,12 +242,16 @@ export class FracturedKnight extends Boss {
         break;
       case 'slash':
         this.facing = this.slashA;
-        this.vx = Math.cos(this.slashA) * (this.stateT > 0.45 ? 50 : 0);
-        this.vy = Math.sin(this.slashA) * (this.stateT > 0.45 ? 50 : 0);
-        this.setPose(this.stateT < 0.45 ? 'windup' : 'lunge');
-        if (this.stateT > 0.62) {
+        this.vx = Math.cos(this.slashA) * (this.stateT > 0.6 ? 50 : 0);
+        this.vy = Math.sin(this.slashA) * (this.stateT > 0.6 ? 50 : 0);
+        this.setPose(this.stateT < 0.6 ? 'windup' : 'lunge');
+        if (this.stateT > 0.78) {
           if (--this.slashes > 0) this.nextSlash(world);
-          else this.enter('recover');
+          else {
+            // the reward for reading the combo: a clear opening
+            this.vulnerable = 0.9;
+            this.enter('recover');
+          }
         }
         break;
       case 'aim':
@@ -253,7 +275,7 @@ export class FracturedKnight extends Boss {
       case 'recover':
         this.vx = this.vy = 0;
         this.setPose('vulnerable');
-        if (this.stateT > (this.vulnerable > 0 ? 1.2 : 0.55)) this.enter('stalk');
+        if (this.stateT > (this.vulnerable > 0 ? 1.2 : 0.9)) this.enter('stalk');
         break;
       case 'shatter':
         this.vx = this.vy = 0;
@@ -271,9 +293,12 @@ export class FracturedKnight extends Boss {
     const p = world.player;
     // each slash re-aims, alternating a small offset so the arcs sweep different ways
     const off = (this.slashes % 2 === 0 ? 1 : -1) * (this.phase === 2 ? 0.35 : 0.2);
-    this.slashA = angleTo(this.x, this.y, p.x, p.y) + off;
+    const want = angleTo(this.x, this.y, p.x, p.y) + off;
+    // the first slash aims at you; follow-ups can only turn ~35°, so circling around it works
+    const first = this.state !== 'slash';
+    this.slashA = first ? want : this.slashA + Math.max(-0.6, Math.min(0.6, angleDiff(this.slashA, want)));
     this.enter('slash');
-    world.addEffect(new Hazard({ x: this.x, y: this.y, shape: { k: 'sector', angle: this.slashA, arc: 2.5, r: 46 }, warn: 0.45, active: 0.1, dmg: 1, knock: 180, style: 'slash' }));
+    world.addEffect(new Hazard({ x: this.x, y: this.y, shape: { k: 'sector', angle: this.slashA, arc: 2.5, r: 40 }, warn: 0.6, active: 0.1, dmg: 1, knock: 130, style: 'slash' }));
     world.sfx('wardenTele', this.x, this.y);
   }
 
@@ -310,7 +335,3 @@ export class FracturedKnight extends Boss {
     this.enter('recover');
   }
 }
-
-/** Used by the level builder to place bosses at tile coordinates. */
-export const bossAt = (kind: 'rootbound' | 'knight', tx: number, ty: number): Enemy =>
-  kind === 'rootbound' ? new RootboundSentinel(tx * TILE + 8, ty * TILE + 8) : new FracturedKnight(tx * TILE + 8, ty * TILE + 8);

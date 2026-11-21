@@ -59,7 +59,8 @@ export function buildCrossingRows(): string[] {
   k.rect(17, 30, 22, 32, 'q'); // B -> root hollow
   k.rect(8, 30, 8, 32, 'q'); // root door (gates)
   k.rect(42, 30, 45, 32, 'q'); // B -> crack
-  k.rect(46, 30, 48, 32, 'x'); // crack: only Blink crosses
+  k.rect(46, 30, 47, 32, 'x'); // crack: only Blink crosses (2 tiles: a comfortable jump)
+  k.rect(48, 30, 48, 32, 'q'); // the island's lip
   k.rect(31, 25, 33, 27, 'k'); // B -> C
   k.rect(47, 18, 48, 20, 'q'); // landing lip east of the drift channel
   k.rect(53, 13, 53, 14, 'k'); // E -> fallen span foot
@@ -139,9 +140,10 @@ export function buildCrossingRows(): string[] {
   P(50, 30, 'i');
   P(33, 24, 'L'); // court
   for (let x = 43; x <= 46; x++) if (x >= 44) P(x, 19, 'D'); // drift span tiles
-  P(49, 21, 'L'); // Warden's landing
+  P(49, 20, 'L'); // Warden's landing, right where the drift span lands
   for (let y = 10; y <= 12; y++) P(53, y, 'Y'); // fallen span
-  P(56, 6, 'L'); // north-east ledge
+  P(52, 6, 'L'); // north-east ledge, right where the fallen bridge lands
+  P(30, 6, 'L'); // outside the Knight's arena: a fall here restarts the fight a few steps away
   P(35, 5, 'l'); // shortcut lever
   for (let x = 31; x <= 33; x++) P(x, 9, 'G'); // shortcut gate
   for (let y = 4; y <= 6; y++) P(28, y, 'X'); // Knight's arena lock

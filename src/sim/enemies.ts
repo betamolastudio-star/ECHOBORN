@@ -139,8 +139,9 @@ export abstract class Enemy extends Actor {
     world.fx.push({ t: 'death', x: this.x, y: this.y, kind: this.kind });
     world.events.push({ t: 'enemyKilled', kind: this.kind });
     world.sfx('enemyDie', this.x, this.y);
-    if (this.dropEcho) world.addPickup(new Pickup(this.x, this.y, 'echo', this.dropEcho));
-    else if (world.player.hp < world.player.maxHp && world.rng.chance(0.25)) world.addPickup(new Pickup(this.x, this.y, 'mote', null));
+    const at = world.findFreeNear(this.x, this.y, 4) ?? { x: world.player.x, y: world.player.y };
+    if (this.dropEcho) world.addPickup(new Pickup(at.x, at.y, 'echo', this.dropEcho));
+    else if (world.player.hp < world.player.maxHp && world.rng.chance(0.25)) world.addPickup(new Pickup(at.x, at.y, 'mote', null));
   }
 }
 

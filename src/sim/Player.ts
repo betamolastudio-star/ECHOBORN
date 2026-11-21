@@ -357,8 +357,9 @@ export class Player extends Actor {
   /** Restores the player at a checkpoint. */
   respawn(x: number, y: number, world?: World): void {
     world?.recorder.clear(); // the Mirror must never replay a path from before the fall
-    this.x = this.px = x;
-    this.y = this.py = y;
+    const at = world?.findFreeNear(x, y, this.r) ?? { x, y };
+    this.x = this.px = at.x;
+    this.y = this.py = at.y;
     this.vx = this.vy = this.kvx = this.kvy = 0;
     this.hp = this.maxHp;
     this.dead = false;

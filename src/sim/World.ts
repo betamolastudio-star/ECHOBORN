@@ -61,7 +61,6 @@ export type GameEvent =
   | { t: 'hint'; text: string }
   | { t: 'encounterStart'; id: string }
   | { t: 'encounterClear'; id: string }
-  | { t: 'groveComplete' }
   | { t: 'bossPhase'; id: string }
   | { t: 'bossDefeated'; id: string }
   | { t: 'upgradeGained'; id: UpgradeId }
@@ -120,6 +119,7 @@ export class World {
     }
     this.carried = null;
     this.tick++;
+    this.refreshZones();
     this.player.update(this);
     this.recorder.record(this.tick, this.player);
     for (const e of this.enemies) e.update(this); // dead enemies still tick their death animation
@@ -313,22 +313,31 @@ export class World {
    */
   addEffect(e: Effect): void {
     this.effects.push(e);
+    if (e instanceof Zone && e.o.blocks) this.blockingZones.push(e);
     const caps = ECHO_BAL.caps;
     if (e.capKey) {
       const same = this.effects.filter((x) => x.capKey === e.capKey && !x.dead);
       const over = same.length - caps[e.capKey];
       for (let i = 0; i < over; i++) retire(same[i]);
     }
-    if (this.effects.length > caps.total) {
-      const victim = this.effects.find((x) => !x.dead && !x.hostile && x !== e);
+    // only live effects count, and only the player's lasting powers can be retired:
+    // enemy telegraphs, enemy blasts and the Mirror double are never cut short
+    if (this.effects.length > caps.total && this.effects.filter((x) => !x.dead).length > caps.total) {
+      const victim = this.effects.find((x) => !x.dead && x !== e && (x.capKey === 'zone' || x.capKey === 'orbit' || x.capKey === 'phantom'));
       if (victim) retire(victim);
     }
   }
 
   /** Enemies cannot walk into blocking zones (Thorn walls); they can always walk out. */
   zoneBlocks(x: number, y: number, hs: number): boolean {
-    for (const e of this.effects) if (e instanceof Zone && e.blocksAt(x, y, hs)) return true;
+    for (const z of this.blockingZones) if (z.blocksAt(x, y, hs)) return true;
     return false;
+  }
+
+  /** Blocking zones, rebuilt once per tick (and when a zone is added) instead of scanning every effect. */
+  private blockingZones: Zone[] = [];
+  private refreshZones(): void {
+    this.blockingZones = this.effects.filter((e): e is Zone => e instanceof Zone && e.o.blocks && !e.dead);
   }
 
   /** Powers anchored to the player vanish when the player falls. */

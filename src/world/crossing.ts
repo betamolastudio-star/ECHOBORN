@@ -19,7 +19,8 @@ export const CROSSING_ENCOUNTERS: EncounterDef[] = [
   { id: 'c:moths', area: [23, 26, 41, 35], waves: [[m(28, 29), m(36, 30)]], drop: 'orbit' },
   {
     id: 'c:court',
-    area: [22, 14, 42, 24],
+    // only the court proper: chasing a moth up the bridge must not start a second fight
+    area: [24, 14, 40, 22],
     waves: [
       [t(26, 16), t(38, 17), s(30, 21), s(35, 22)],
       [t(32, 15), m(26, 22), e(39, 21)],

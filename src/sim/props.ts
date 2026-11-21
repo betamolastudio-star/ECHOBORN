@@ -122,6 +122,7 @@ export class Boulder extends Prop {
     world.fx.push({ t: 'spawn', x: this.x, y: this.y });
     this.x = this.homeX;
     this.y = this.homeY;
+    this.prevX = this.prevY = null;
     world.fx.push({ t: 'spawn', x: this.x, y: this.y });
     world.sfx('blink', this.x, this.y);
   }
@@ -320,7 +321,8 @@ export class Lantern extends Prop {
       }
       if (p.hp < p.maxHp) world.fx.push({ t: 'heal', x: p.x, y: p.y });
       p.heal(p.maxHp);
-      world.events.push({ t: 'checkpoint', id: this.key, x: this.x, y: this.y + 14 });
+      const at = world.findFreeNear(this.x, this.y + 14, p.r) ?? { x: p.x, y: p.y };
+      world.events.push({ t: 'checkpoint', id: this.key, x: at.x, y: at.y });
     }
     this.near = near;
   }

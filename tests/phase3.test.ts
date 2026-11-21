@@ -8,7 +8,7 @@ import { FracturedKnight, RootboundSentinel } from '../src/sim/bosses.ts';
 import { Hazard, Shard } from '../src/sim/hazards.ts';
 import { emptyInput } from '../src/sim/input.ts';
 import { DriftSpan, FallenSpan, Lever, ResinPod, RootSocket, SocketGroup } from '../src/sim/props2.ts';
-import { Gate } from '../src/sim/props.ts';
+import { Gate, LANTERN_REACH } from '../src/sim/props.ts';
 import { TileMap, F_WALK } from '../src/sim/TileMap.ts';
 import { World } from '../src/sim/World.ts';
 import { createCrossing } from '../src/world/crossing.ts';
@@ -391,4 +391,191 @@ test('thorn zones press sockets only once fully grown, and never count as walkab
   assert.equal(s.pressed, false);
   run(w, 10);
   assert.equal(s.pressed, true);
+});
+
+// ------------------------------------------------------------------ review regressions
+
+test('a resin pod explosion never hurts the player who lit it', () => {
+  const w = arena();
+  const pod = new ResinPod(150, 180);
+  w.addProp(pod);
+  w.player.x = 140;
+  w.areaHit(pod.x, pod.y, 6, { dmg: 1, team: 'player', sx: 0, sy: 0, knock: 0, tags: ['fire'] });
+  run(w, 40);
+  assert.equal(w.player.hp, w.player.maxHp);
+});
+
+test('unclaimed boss rewards come back after a reload', () => {
+  const save = newSave();
+  save.owned = ['ember', 'blink', 'pulse', 'mirror'];
+  save.encounters = ['ember', 'meadow', 'hollow', 'rootbound'];
+  const g = createGrove(save, null);
+  assert.ok(g.world.pickups.some((p) => p.upgrade === 'heartwood'));
+  assert.ok(g.world.pickups.some((p) => p.echo === 'thorn'));
+  save.upgrades = ['heartwood'];
+  save.owned.push('thorn');
+  const g2 = createGrove(save, null);
+  assert.equal(g2.world.pickups.length, 0, 'nothing duplicated once claimed');
+});
+
+test('a Phasemoth killed over the void drops its echo on walkable ground', () => {
+  const save = newSave();
+  const c = createCrossing(save, 'grove');
+  const w = c.world;
+  const m = new Phasemoth(T(40), T(38)); // over the void beside the bridge
+  w.addEnemy(m);
+  run(w, 40);
+  m.dropEcho = 'orbit';
+  m.receiveHit(w, { dmg: 99, team: 'player', sx: 0, sy: 0, knock: 0 });
+  const p = w.pickups.find((q) => q.echo === 'orbit')!;
+  assert.ok(w.isFree(p.x, p.y, 4), 'pickup sits on walkable ground');
+});
+
+test('the Anchor chain travels at its configured speed', () => {
+  const w = arena();
+  cast(w, 'anchor', null, 400, 180);
+  const bolt = w.effects.find((e) => e.kind === 'anchorBolt')!;
+  const x0 = bolt.x;
+  run(w, 6);
+  assert.ok(Math.abs(bolt.x - x0 - 380 * (6 / 60)) < 1.5, `moved ${(bolt.x - x0).toFixed(1)}px`);
+});
+
+test('the total entity cap never removes enemy telegraphs or the Mirror double', () => {
+  const w = arena();
+  const hz = new Hazard({ x: 50, y: 50, shape: { k: 'circle', r: 10 }, warn: 30, active: 0.1, dmg: 1, knock: 0, style: 'roots' });
+  w.addEffect(hz);
+  for (let i = 0; i < 400; i++) w.addEffect(new Zone({ cells: [{ x: 300, y: 300, r: 4 }], life: 30, dmg: 0, tickEvery: 1, slow: false, pull: 0, blocks: false, style: 'snare' }));
+  assert.equal(hz.dead, false);
+});
+
+// ------------------------------------------------------------------ fairness: a perfect-reaction player
+
+/**
+ * An "oracle" player: reads every warning area instantly, steps out (dodging just before
+ * the strike) and only attacks during the boss's openings. If this player can win without
+ * dying, every hit the boss lands on a human is avoidable: the fight is fair.
+ */
+function oracleFight(boss: RootboundSentinel | FracturedKnight, seconds: number) {
+  const w = arena();
+  w.addEnemy(boss);
+  w.player.grantEcho('ember');
+  w.player.grantEcho('pulse');
+  let lastDodge = -9;
+  let circle = 1;
+  let damageTaken = 0;
+  const p = w.player;
+  const orig = p.receiveHit.bind(p);
+  p.receiveHit = (world, hit) => {
+    const d = orig(world, hit);
+    damageTaken += d;
+    return d;
+  };
+  for (let i = 0; i < seconds * 60 && !boss.dead; i++) {
+    if (i % 156 === 0) circle = -circle;
+    const inp = emptyInput();
+    const danger = w.effects.find((e) => e instanceof Hazard && !e.live && e.contains(p.x, p.y, p.r + 8)) as Hazard | undefined;
+    const bomb = w.effects.find((e) => e.kind === 'bomb' && !(e as any).reflected && Math.hypot(p.x - (e as any).tx, p.y - (e as any).ty) < 30) as any;
+    const d = Math.hypot(boss.x - p.x, boss.y - p.y) || 1;
+    const open = boss.vulnerable > 0 || boss.state === 'exhausted' || boss.state === 'recover';
+    if (danger || bomb) {
+      const cx = danger ? danger.x : bomb.tx;
+      const cy = danger ? danger.y : bomb.ty;
+      let ax = p.x - cx;
+      let ay = p.y - cy;
+      const s = danger?.o.shape;
+      if (s && s.k === 'line') [ax, ay] = [-(s.y1 - danger!.y), s.x1 - danger!.x];
+      const l = Math.hypot(ax, ay) || 1;
+      inp.moveX = ax / l;
+      inp.moveY = ay / l;
+      if ((danger ? danger.warnP : bomb.progress) > 0.8 && w.time - lastDodge > 0.6) {
+        inp.dodge = true;
+        lastDodge = w.time;
+      }
+    } else if (!open && d < 70) {
+      const ax = (p.x - boss.x) / d;
+      const ay = (p.y - boss.y) / d;
+      inp.moveX = ax - ay * circle;
+      inp.moveY = ay + ax * circle;
+      inp.aimX = boss.x;
+      inp.aimY = boss.y;
+      if (p.resonance > 50 && p.echoCd <= 0) inp.echo = true;
+    } else if (!open) {
+      inp.aimX = boss.x;
+      inp.aimY = boss.y;
+      if (p.resonance > 50 && p.echoCd <= 0) inp.echo = true;
+    } else if (d > 26) {
+      inp.moveX = (boss.x - p.x) / d;
+      inp.moveY = (boss.y - p.y) / d;
+    } else {
+      inp.aimX = boss.x;
+      inp.aimY = boss.y;
+      inp.attack = i % 8 === 0;
+    }
+    w.step(inp);
+  }
+  return { won: boss.dead, damageTaken, seconds: w.time, died: p.state === 'dead' };
+}
+
+test('fairness: a perfect-reaction player beats the Rootbound Sentinel without dying', () => {
+  const r = oracleFight(new RootboundSentinel(280, 180), 240);
+  console.log('oracle vs rootbound', JSON.stringify(r));
+  assert.ok(r.won && !r.died && r.seconds > 20, JSON.stringify(r));
+});
+
+test('fairness: a perfect-reaction player beats the Fractured Knight without dying', () => {
+  const r = oracleFight(new FracturedKnight(280, 180), 240);
+  console.log('oracle vs knight', JSON.stringify(r));
+  assert.ok(r.won && !r.died && r.seconds > 20, JSON.stringify(r));
+});
+
+test('checkpoints: every lantern after a puzzle or before a boss lights up on the way past', () => {
+  const map = new TileMap(buildCrossingRows());
+  const lanterns = map.markers.filter((m) => m.ch === 'L');
+  // points the player must walk over: arrival of the drift span, head of the fallen bridge, the Knight's door
+  const mustPass: [number, number, string][] = [
+    [47.5, 19, 'drift span landing'],
+    [53, 7.5, 'fallen bridge head'],
+    [29.5, 5, 'outside the Knight arena'],
+    [32, 25, 'court entrance'],
+  ];
+  for (const [tx, ty, what] of mustPass) {
+    const ok = lanterns.some((l) => Math.hypot(l.x - (tx * TILE + 8), l.y - (ty * TILE + 8)) < LANTERN_REACH);
+    assert.ok(ok, `a lantern lights at the ${what}`);
+  }
+});
+
+test('checkpoints: every lantern respawns the player on free ground, and they can walk away', async () => {
+  const { Lantern } = await import('../src/sim/props.ts');
+  for (const area of [createGrove(newSave(), null), createCrossing(newSave(), 'grove')]) {
+    const w = area.world;
+    for (const l of w.props.filter((p) => p instanceof Lantern)) {
+      w.events.length = 0;
+      w.player.x = w.player.px = l.x;
+      w.player.y = w.player.py = l.y + 10;
+      l.update(w);
+      const cp = w.events.find((e) => e.t === 'checkpoint') as { x: number; y: number } | undefined;
+      assert.ok(cp, `${area.id} lantern ${l.x / TILE},${l.y / TILE} gives a checkpoint`);
+      w.player.respawn(cp.x, cp.y, w);
+      assert.ok(w.isFree(w.player.x, w.player.y, w.player.r), `${area.id} lantern ${l.x / TILE},${l.y / TILE}: respawn spot is free`);
+      const x0 = w.player.x;
+      const y0 = w.player.y;
+      let moved = 0;
+      for (const [mx, my] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        w.player.x = w.player.px = x0;
+        w.player.y = w.player.py = y0;
+        run(w, 20, { ...emptyInput(), moveX: mx, moveY: my });
+        moved = Math.max(moved, Math.hypot(w.player.x - x0, w.player.y - y0));
+      }
+      assert.ok(moved > 8, `${area.id} lantern ${l.x / TILE},${l.y / TILE}: the player can walk away`);
+    }
+  }
+});
+
+test('respawn never places the player inside a solid tile (old saves)', () => {
+  const g = createGrove(newSave(), null);
+  const w = g.world;
+  // the tablet under the hollow lantern: where older saves put this checkpoint
+  assert.equal(w.isFree(34.5 * TILE, 23.375 * TILE, w.player.r), false, "the old spot really is solid");
+  w.player.respawn(34.5 * TILE, 23.375 * TILE, w);
+  assert.ok(w.isFree(w.player.x, w.player.y, w.player.r));
 });

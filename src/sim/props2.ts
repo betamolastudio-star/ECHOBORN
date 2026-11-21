@@ -227,7 +227,7 @@ export class ResinPod extends Prop {
       this.respawn = 14;
       this.solid = false;
       this.slide = null;
-      world.addEffect(new Hazard({ x: this.x, y: this.y, shape: { k: 'circle', r: 40 }, warn: 0.25, active: 0.1, dmg: 10, knock: 200, style: 'slam', hurtsEnemies: true }));
+      world.addEffect(new Hazard({ x: this.x, y: this.y, shape: { k: 'circle', r: 40 }, warn: 0.25, active: 0.1, dmg: 10, knock: 200, style: 'slam', hurtsEnemies: true, sparesPlayer: true }));
       world.fx.push({ t: 'burst', x: this.x, y: this.y, r: 34 });
       world.sfx('burst', this.x, this.y);
     } else if (hit.tags?.includes('push')) {

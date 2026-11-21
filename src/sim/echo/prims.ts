@@ -15,7 +15,8 @@ export type Point = { x: number; y: number };
 /** Something a primitive can stay attached to. Returns null once the host is gone. */
 export type Host = () => Point | null;
 
-const alive = (a: Actor | null | undefined): a is Actor => !!a && !a.dead && !(a as Partial<Enemy>).removed;
+/** An actor that still exists in the world (not dead, not removed). */
+export const alive = (a: Actor | null | undefined): a is Actor => !!a && !a.dead && !(a as Partial<Enemy>).removed;
 
 /** Root an actor. Heavy actors (knockResist ≥ 0.75: Thudhorn, bosses) are slowed instead. */
 export function root(a: Actor, dur: number): void {
@@ -338,9 +339,10 @@ export class AnchorBolt extends Effect {
     this.t += DT;
     const step = ECHO_BAL.anchor.speed * DT;
     for (let s = 0; s < step && !this.dead; s += 4) {
-      this.x += this.dx * 4;
-      this.y += this.dy * 4;
-      this.traveled += 4;
+      const d = Math.min(4, step - s); // exact distance per tick, in sub-steps of at most 4px
+      this.x += this.dx * d;
+      this.y += this.dy * d;
+      this.traveled += d;
       for (const e of world.enemies) {
         if (e.dead || !e.active || Math.hypot(e.x - this.x, e.y - this.y) > e.r + 6) continue;
         return this.bite({ x: e.x, y: e.y, target: e, prop: null });

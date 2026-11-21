@@ -8,6 +8,7 @@ import {
   AnchorBolt,
   OrbitGroup,
   RecallDisc,
+  alive,
   Rewind,
   Tether,
   Zone,
@@ -150,7 +151,7 @@ export class FusionCtx {
   }
 }
 
-const targetAlive = (a: Actor | undefined): a is Actor => !!a && !a.dead && !(a as { removed?: boolean }).removed;
+const targetAlive = alive;
 
 function runPrim(world: World, ctx: FusionCtx, prim: Prim, e: EventInfo): void {
   const power = ctx.power;

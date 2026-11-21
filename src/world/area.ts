@@ -1,5 +1,5 @@
 import { TILE } from '../config/balance.ts';
-import { RootboundSentinel, FracturedKnight } from '../sim/bosses.ts';
+import { BOSS_REWARD, dropBossRewards, FracturedKnight, RootboundSentinel } from '../sim/bosses.ts';
 import type { EchoId } from '../sim/echo/types.ts';
 import { ENEMY_FACTORY, type Enemy } from '../sim/enemies.ts';
 import { EchoWarden, FractureSentinel, Phasemoth } from '../sim/enemies2.ts';
@@ -90,8 +90,13 @@ export class EncounterRun {
     world.addPickup(new Pickup(at.x, at.y, 'echo', id));
   }
 
-  /** On load: a cleared encounter whose Echo was never picked up offers it again. */
+  /** On load: a cleared encounter whose Echo (or boss reward) was never picked up offers it again. */
   restoreDrop(world: World): void {
+    const reward = BOSS_REWARD[this.def.id];
+    if (this.state === 'done' && reward) {
+      const [x0, y0, x1, y1] = this.def.area;
+      dropBossRewards(world, ((x0 + x1) / 2) * TILE + 8, ((y0 + y1) / 2) * TILE + 8, reward, 'thorn');
+    }
     const id = this.def.drop;
     if (this.state !== 'done' || !id || world.player.owned.has(id)) return;
     const [x0, y0, x1, y1] = this.def.area;

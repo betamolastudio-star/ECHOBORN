@@ -26,6 +26,8 @@ export interface HazardOpts {
   style: HazardStyle;
   /** Also hurts enemies (resin pod explosions, reflected attacks). */
   hurtsEnemies?: boolean;
+  /** The player's own explosions (resin pods) never hurt the player. */
+  sparesPlayer?: boolean;
 }
 
 export class Hazard extends Effect {
@@ -77,7 +79,7 @@ export class Hazard extends Effect {
       if (this.o.style === 'slam' || this.o.style === 'roots') world.shake(2.5, 0.15);
     }
     const p = world.player;
-    if (!this.hit && p.state !== 'dead' && this.contains(p.x, p.y, p.r * 0.6)) {
+    if (!this.hit && !this.o.sparesPlayer && p.state !== 'dead' && this.contains(p.x, p.y, p.r * 0.6)) {
       if (world.applyHit(p, { dmg: this.o.dmg, team: 'enemy', sx: this.x, sy: this.y, knock: this.o.knock }) > 0) this.hit = true;
     }
     if (this.o.hurtsEnemies && !this.struckEnemies) {

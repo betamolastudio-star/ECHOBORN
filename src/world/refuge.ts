@@ -131,7 +131,7 @@ export function createRefuge(save: SaveData, from: string | null = null): Area {
   const cp = save.checkpoint && save.checkpoint.area === 'refuge' ? save.checkpoint : null;
   const T0 = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
   // where you appear depends on where you come from: the stair, the table, the gate
-  const start = from === 'expedition' ? T0(39, 18) : from === 'stacks' ? T0(25, 8) : from === 'crossing' ? { x: arrival.x, y: arrival.y } : (cp ?? { x: arrival.x, y: arrival.y });
+  const start = from === 'expedition' ? T0(39, 17) : from === 'stacks' ? T0(25, 8) : from === 'crossing' ? { x: arrival.x, y: arrival.y } : (cp ?? { x: arrival.x, y: arrival.y });
   const world = new World(map, start.x, start.y, 777);
   applyLoadout(world, save);
   const T = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });

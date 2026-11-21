@@ -1,12 +1,29 @@
 # ECHOBORN — The Fractured Echoes
 
 Action RPG 2.5D in pixel art per browser (desktop + mobile), pensato per CrazyGames.
-Il cuore del gioco è **Echo Forging**: si raccolgono *comportamenti* di creature (Echi), se ne equipaggiano due nel Risonatore e il loro **ordine** crea una fusione diversa. 8 Echi danno **56 fusioni ordinate**. Mirror rigioca gli ultimi 4 secondi delle tue azioni; Recall fa ripercorrere a un disco la propria traiettoria e riporta indietro ciò che è caduto.
+Il cuore del gioco è **Echo Forging**: si raccolgono *comportamenti* di creature (Echi), se ne equipaggiano due nel Risonatore e il loro **ordine** crea una fusione diversa. 8 Echi danno **56 fusioni ordinate**. Mirror rigioca gli ultimi 4 secondi delle tue azioni; Recall fa ripercorrere a un disco la propria traiettoria. Dalla Fase 4 alcune abilità lasciano un **Echo Residue** nel mondo, e il boss finale, **l'Archivist**, registra le tue azioni e le usa contro di te.
 
-Contenuto attuale (Fase 3):
-- **Whispering Grove**, con il mini-boss opzionale Rootbound Sentinel.
-- **Shattered Crossing**, con il mini-boss Fractured Knight.
-- 6 archetipi di nemici, 2 mini-boss, 4 potenziamenti permanenti, 3 enigmi basati sui nuovi Echi.
+Contenuto attuale (Fase 4):
+- **Whispering Grove** e **Shattered Crossing**: avventura iniziale (circa 15–20 min, stima), con i mini-boss Rootbound Sentinel (opzionale) e Fractured Knight.
+- **The Hollow Refuge**: villaggio esplorabile oltre la Guglia del Crossing. Contiene:
+  - la Forgia, con il campo d'allenamento;
+  - il Tavolo delle spedizioni;
+  - il Memory Archive;
+  - il Cristallo del Cuore, dove si spendono le Memory Shards;
+  - il cancello dell'Archivist.
+- **Spedizioni rigiocabili semi-procedurali**, in tre modalità:
+  - Fracture Hunt;
+  - Lost Memories;
+  - Echo Surge.
+
+  Le stanze sono disegnate a mano e combinate da un seed riproducibile, con bivio sicuro/rischioso, élite, altari dei modificatori e portale finale.
+- **The Archivist**, boss finale in tre fasi, con il finale narrativo e lo sblocco delle **Fractured Expeditions** (modalità sfida).
+- **Progressione permanente**:
+  - 9 sblocchi al Cristallo del Cuore;
+  - 3 Memory Keys;
+  - 8 sfide di maestria;
+  - Daily Fracture con seed giornaliero.
+- **Lingue**: inglese e italiano complete (scelta automatica dal locale di CrazyGames o manuale nelle impostazioni).
 
 ## Avvio
 
@@ -15,23 +32,27 @@ npm install
 npm run dev        # http://127.0.0.1:5173
 npm run build      # typecheck + build di produzione in dist/
 npm run preview    # serve dist/ su http://127.0.0.1:4173
-npm test           # 67 test logici (node:test, nessuna dipendenza)
+npm test           # test logici (node:test, nessuna dipendenza)
 ```
 
 Parametri URL utili (solo QA, attivi con `?debug=1`):
 - `?debug=1` mostra un overlay con FPS, posizione e area, ed espone `window.__echoborn`.
-- `&area=crossing` avvia direttamente in un'area.
+- `&area=crossing|refuge|stacks|expedition` avvia direttamente in un'area.
+- `&mode=hunt|lost|surge&seed=123` sceglie la spedizione (con `area=expedition`).
 - `&echoes=ember,thorn,recall` concede degli Echi.
 - `&at=40,22` teletrasporta alle coordinate indicate, in tile.
+- `&lang=it` forza la lingua.
 - `?nosdk=1` non carica l'SDK CrazyGames (avvio più rapido offline).
 
 Strumenti di verifica (richiedono Chrome installato e un server attivo):
 ```bash
-node tools/e2e-full.mjs http://127.0.0.1:4173/ test-results/full   # Grove + Crossing + boss + ricaricamento
-node tools/e2e.mjs http://127.0.0.1:4173/ test-results             # solo la Grove (Fase 2)
+node tools/e2e-full.mjs http://127.0.0.1:4173/ test-results/full   # partita nuova completa: Grove, Crossing, Rifugio, spedizioni, Archivist
+node tools/e2e-p4.mjs http://127.0.0.1:4173/ test-results/p4run    # solo la Fase 4, da un salvataggio post-Crossing
 node tools/probe.mjs http://127.0.0.1:4173/ test-results rootbound # sonda su un singolo incontro
 node tools/layouts.mjs http://127.0.0.1:4173/ test-results         # screenshot alle misure CrazyGames
 node tools/codexshot.mjs http://127.0.0.1:4173/ test-results       # Codex su iframe piccoli e touch
+node tools/uishot.mjs "<url>" out.png 1216 684 KeyE                # screenshot di una finestra dopo dei tasti
+node tools/i18n-keys.ts --missing                                   # stringhe senza traduzione italiana
 node tools/fusion-table.ts                                          # rigenera la tabella delle 56 fusioni
 ```
 
@@ -39,23 +60,25 @@ node tools/fusion-table.ts                                          # rigenera l
 
 | Cartella | Contenuto |
 |---|---|
-| `src/sim/` | Simulazione pura e deterministica (passo fisso 60 tick/s), senza Phaser: mondo, giocatore, nemici (`enemies.ts`, `enemies2.ts`), boss (`bosses.ts`), pericoli con preavviso (`hazards.ts`), oggetti (`props.ts`, `props2.ts`), potenziamenti |
-| `src/sim/echo/` | Echo Forging: dati degli Echi e delle 56 fusioni (`data.ts`), registri di vettori, risposte e override (`caster.ts`), primitive componibili (`prims.ts`), registratore temporale, profilazione di bilanciamento (`profile.ts`) |
-| `src/world/` | Aree: modulo condiviso degli incontri (`area.ts`), Grove e Crossing (mappa e logica) |
-| `src/art/` | Tutta la pixel art, generata a runtime (nessun file immagine) |
-| `src/render/` | Ponte simulazione → Phaser: sprite interpolati, profondità 2.5D, preavvisi, effetti, atmosfera |
-| `src/audio/` | Effetti e musica sintetizzati in WebAudio, con strati di esplorazione, combattimento e boss |
-| `src/input/` | Tastiera per posizione fisica (AZERTY automatico), mouse, touch, rimappatura |
-| `src/ui/` | Interfaccia DOM: HUD, Risonatore, Codex con matrice 8×8, carte, impostazioni, controlli touch |
-| `src/platform/` | Adapter CrazyGames SDK v3, persistenza astratta, telemetria locale |
-| `src/config/balance.ts` | Tutti i valori di bilanciamento, inclusi i limiti di entità |
+| `src/sim/` | Simulazione pura e deterministica (passo fisso 60 tick/s), senza Phaser. Contiene: mondo, giocatore, nemici, boss (`bosses.ts`, `archivist.ts`), pericoli con preavviso, oggetti, élite (`elite.ts`), Echo Residue (`residue.ts`), modificatori di run (`runmods.ts`), oggetti del Rifugio e delle spedizioni |
+| `src/sim/echo/` | Echo Forging: dati degli Echi e delle 56 fusioni, registri di vettori, risposte e override, primitive componibili, registratore temporale |
+| `src/world/` | Aree: incontri condivisi (`area.ts`), Grove, Crossing, Rifugio (`refuge.ts`), Stacks (`stacks.ts`) |
+| `src/world/expedition/` | Stanze disegnate a mano (`rooms.ts`), generatore con seed (`gen.ts`), piano della spedizione (`plan.ts`), area e stato della run (`expedition.ts`) |
+| `src/game/` | Salvataggio versionato (v3, con migrazioni) e regole della progressione permanente (`meta.ts`) |
+| `src/i18n/` | Localizzazione in stile gettext (`L()`/`N()`) con il catalogo italiano |
+| `src/art/` | Tutta la pixel art, generata a runtime (nessun file immagine), inclusi il Rifugio e l'Archivist |
+| `src/render/` | Ponte simulazione → Phaser: sprite interpolati, profondità 2.5D, preavvisi, residui, effetti, atmosfera |
+| `src/audio/` | Effetti e musica sintetizzati in WebAudio: temi di Grove, Crossing, Rifugio, spedizione e Archivist, con strati di combattimento e boss |
+| `src/ui/` | Interfaccia DOM: HUD, Codex, finestre del Rifugio (`RefugeUI.ts`), finestre della run (`RunUI.ts`), impostazioni, touch |
+| `src/platform/` | Adapter CrazyGames SDK v3, persistenza astratta, telemetria locale di sviluppo |
 
 Documenti:
 - [docs/GDD.md](docs/GDD.md): game design document.
-- [docs/ECHO_SYSTEM.md](docs/ECHO_SYSTEM.md): il sistema delle fusioni e la tabella delle 56.
+- [docs/PHASE4_DESIGN.md](docs/PHASE4_DESIGN.md): design della Fase 4.
+- [docs/ECHO_SYSTEM.md](docs/ECHO_SYSTEM.md): sistema delle fusioni, Echo Residue e tabella delle 56 fusioni.
 - [docs/QA.md](docs/QA.md): test e checklist per i tester.
 - [docs/CRAZYGAMES.md](docs/CRAZYGAMES.md): conformità e materiali per la pubblicazione.
-- [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md): resoconto della Fase 3.
+- [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md), [docs/PHASE4_REPORT.md](docs/PHASE4_REPORT.md): resoconti delle fasi.
 
 ## Licenze
 Codice, grafica, musica ed effetti sonori sono originali di questo progetto. Font: Pixelify Sans (SIL OFL 1.1), licenza in `public/licenses/`.

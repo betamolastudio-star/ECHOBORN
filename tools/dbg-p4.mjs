@@ -1,0 +1,51 @@
+// Probe: refuge -> table -> expedition -> abandon -> results -> back -> table again.
+import { chromium } from 'playwright-core';
+const base = process.argv[2] ?? 'http://127.0.0.1:4173/';
+const T0 = Date.now();
+const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await browser.newContext({ viewport: { width: 1216, height: 684 } });
+await ctx.addInitScript(() => {
+  if (sessionStorage.getItem('seeded')) return;
+  sessionStorage.setItem('seeded', '1');
+  localStorage.setItem('echoborn.save.v1', JSON.stringify({ v: 3, owned: ['ember', 'blink', 'pulse', 'mirror', 'orbit', 'anchor', 'recall'], slots: ['ember', 'pulse'], area: 'refuge', bosses: ['knight'], intro: true, settings: { locale: 'en' } }));
+});
+const page = await ctx.newPage();
+page.on('pageerror', (e) => log('PAGEERROR', e.message));
+page.on('console', (m) => m.type() !== 'log' && log('console', m.type(), m.text().slice(0, 120)));
+await page.goto(`${base}?debug=1&nosdk=1`);
+await page.waitForFunction(() => window.__echoborn?.world, null, { timeout: 20000 });
+await page.waitForTimeout(1500);
+const flags = () => page.evaluate(() => {
+  const sc = window.__echoborn.scene;
+  const w = window.__echoborn.world;
+  return { area: window.__echoborn.area.id, modal: sc.s.ui.modal, menuOpen: sc.menuOpen, frozen: w.player.frozen, beats: sc.beatsPending, input: sc.s.input.enabled, leaving: sc.leaving, hidden: sc.hidden, target: w.player.interactTarget(w)?.kind ?? null, p: [Math.round(w.player.x / 16), Math.round(w.player.y / 16)] };
+});
+const tp = (tx, ty) => page.evaluate(([x, y]) => window.__echoborn.world.player.respawn(x * 16 + 8, y * 16 + 8, window.__echoborn.world), [tx, ty]);
+await tp(39, 17);
+await page.waitForTimeout(500);
+log('before E', JSON.stringify(await flags()));
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(800);
+log('after E', JSON.stringify(await flags()));
+const charts = await page.$$('.veil .chart');
+log('charts', charts.length);
+if (charts.length) await (await charts[0].$('button')).click();
+await page.waitForFunction(() => window.__echoborn?.area?.id === 'expedition', null, { timeout: 30000 }).catch(() => {});
+await page.waitForTimeout(2500);
+log('in run', JSON.stringify(await flags()));
+// abandon through the pause menu
+await page.keyboard.press('KeyP');
+await page.waitForTimeout(600);
+log('pause', await page.evaluate(() => document.querySelector('.veil')?.innerText.slice(0, 80)));
+await page.click('[data-k="abandon"]');
+await page.waitForTimeout(1500);
+log('results', await page.evaluate(() => document.querySelector('.veil')?.innerText.slice(0, 60)));
+await page.click('.veil .btn');
+await page.waitForFunction(() => window.__echoborn?.area?.id === 'refuge', null, { timeout: 30000 }).catch(() => {});
+await page.waitForTimeout(2500);
+log('back', JSON.stringify(await flags()));
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(800);
+log('after E again', JSON.stringify(await flags()), await page.evaluate(() => document.querySelector('.veil')?.innerText.slice(0, 40)));
+await browser.close();

@@ -8,6 +8,7 @@ import type { Prop } from './props.ts';
 import { upgradeStats, type UpgradeId } from './upgrades.ts';
 import { modStats, type ModStats } from './runmods.ts';
 import { resonanceBonus } from '../game/meta.ts';
+import { nodeBonus } from './residue.ts';
 import type { World } from './World.ts';
 
 /** How close (px from a prop's edge) the player must be to interact. */
@@ -282,6 +283,7 @@ export class Player extends Actor {
     this.iframes = Math.max(this.iframes, BAL.player.dodge.iframes);
     this.dodgeCd = BAL.player.dodge.cooldown * this.ms.dodgeCdMul + BAL.player.dodge.duration;
     if (this.ms.overture) this.overtureReady = true;
+    if (this.ms.dodgeCinder) world.onResidue?.('cinder', this.x, this.y);
     this.comboTimer = 0;
     this.enter('dodge');
     this.setPose('dodge');
@@ -339,7 +341,7 @@ export class Player extends Actor {
       ty = target ? target.y : this.y + Math.sin(this.aimAngle) * 70;
     }
     world.recorder.pushAction({ tick: world.tick, kind: 'cast', angle: this.aimAngle, tx, ty, carrier });
-    const power = this.ms.powerMul * (this.overtureReady ? 1.6 : 1);
+    const power = this.ms.powerMul * (this.overtureReady ? 1.6 : 1) * (world.onResidue ? nodeBonus(world) : 1);
     this.overtureReady = false;
     castEcho(world, { carrier, infusion, x: this.x, y: this.y, angle: this.aimAngle, tx, ty, power, replay: false });
     world.events.push({ t: 'cast', carrier, infusion });

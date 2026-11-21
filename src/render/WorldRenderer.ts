@@ -15,6 +15,9 @@ import type { Player } from '../sim/Player.ts';
 import { Boulder, Bramble, Gate, Lantern, Pickup, Plate, Shrine, Sign, type Prop } from '../sim/props.ts';
 import type { Fx, World } from '../sim/World.ts';
 import { Building, Station, TrainingDummy, Villager } from '../sim/refuge.ts';
+import { CrackedWall, Residue, ResidueSocket } from '../sim/residue.ts';
+import { Altar, RunPortal } from '../sim/runProps.ts';
+import { ELITE_TINT, type EliteTrait } from '../sim/elite.ts';
 import { addSheet } from './textures.ts';
 
 const D_GROUND = -100000;
@@ -95,7 +98,7 @@ export class WorldRenderer {
     this.ribbonGhost.setTexture(key, frame);
   }
 
-  constructor(scene: Phaser.Scene, world: World, audio: Audio, areaId = 'grove') {
+  constructor(scene: Phaser.Scene, world: World, audio: Audio, areaId = 'grove', ambience: 'grove' | 'crossing' = areaId === 'crossing' ? 'crossing' : 'grove') {
     this.scene = scene;
     this.world = world;
     this.audio = audio;
@@ -116,7 +119,7 @@ export class WorldRenderer {
       addSheet(scene, key, s, { s: [0, 0, s.width, s.height] });
       scene.add.image(0, ty * TILE - STRIP_OVER, key, 's').setOrigin(0).setDepth((ty + 1) * TILE);
     }
-    if (areaId === 'crossing') this.buildCrossingAmbience();
+    if (ambience === 'crossing') this.buildCrossingAmbience();
     // trees, tall grass, water shimmer
     for (let ty = 0; ty < map.h; ty++) {
       for (let tx = 0; tx < map.w; tx++) {
@@ -185,8 +188,8 @@ export class WorldRenderer {
       .setScrollFactor(0)
       .setOrigin(0.5)
       .setScale(18)
-      .setTint(areaId === 'crossing' ? 0xb8a8ff : 0xffe2a8)
-      .setAlpha(areaId === 'crossing' ? 0.1 : 0.13)
+      .setTint(ambience === 'crossing' ? 0xb8a8ff : 0xffe2a8)
+      .setAlpha(ambience === 'crossing' ? 0.1 : 0.13)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(D_TOP + 10);
     if (scene.game.renderer.type === Phaser.WEBGL) {
@@ -296,6 +299,12 @@ export class WorldRenderer {
       const y = lerp(e.py, e.y, a);
       const hover = e.kind === 'phasemoth' && e.state !== 'grounded' && !e.dead ? 6 + Math.sin(this.time * 6 + e.id) * 2 : 0;
       v.sprite.setPosition(Math.round(x), Math.round(y) + Math.ceil(e.r * 0.5) - Math.round(hover)).setDepth(y);
+      if (e.elite && !e.dead) {
+        v.sprite.setScale(1.25);
+        const tint = ELITE_TINT[e.elite as EliteTrait] ?? 0xffffff;
+        this.gGround.lineStyle(1, tint, 0.55 + Math.sin(this.time * 6) * 0.25).strokeEllipse(x, y + 2, e.r * 3.4, e.r * 1.6);
+        if (e.eliteShield > 0) this.gTop.lineStyle(1, 0xe8cf7e, 0.8).strokeCircle(x, y - e.r, e.r + 6);
+      }
       if (e instanceof EchoWarden) this.syncHalo(e, x, y);
       v.shadow.setPosition(Math.round(x), Math.round(y) + 1);
       v.sprite.setFrame(enemyFrame(e));
@@ -419,6 +428,13 @@ export class WorldRenderer {
       }
       return [im];
     }
+    if (p instanceof CrackedWall) return [s.add.image(p.x, p.y + 8, 'refuge', 'crackedWall').setOrigin(0.5, 1).setDepth(p.y + 7)];
+    if (p instanceof ResidueSocket) return [s.add.image(p.x, p.y, 'fx2', 'socket').setDepth(D_DECAL + 5).setTint(0xc8a8ff)];
+    if (p instanceof Altar) {
+      const tint = p.variant === 'mods' ? 0xe8cf7e : p.variant === 'surge' ? 0xa98cff : 0x8fcf5a;
+      return [s.add.image(p.x, p.y + 6, 'refuge', 'altar').setOrigin(0.5, 1).setDepth(p.y + 5), s.add.image(p.x, p.y - 14, 'props', 'crystal').setTint(tint).setDepth(p.y + 6), s.add.image(p.x, p.y - 12, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setScale(1.4).setDepth(D_TOP - 21)];
+    }
+    if (p instanceof RunPortal) return [s.add.image(p.x, p.y, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xa98cff).setScale(2.6).setDepth(D_TOP - 21)];
     if (p instanceof Villager) return [s.add.image(p.x, p.y, 'refuge', `npc${VILLAGER_SPRITE[p.who] ?? 'Kid'}0`).setOrigin(0.5, 1), s.add.image(p.x, p.y, 'fx', 'fx_shadowS').setDepth(D_SHADOW)];
     return [];
   }
@@ -468,6 +484,21 @@ export class WorldRenderer {
     } else if (p instanceof Lever) {
       v[0].setFrame(p.pulled ? 'leverOn' : 'lever');
       if (p.interactable) this.drawPrompt(p.x, p.y - 18, p);
+    } else if (p instanceof ResidueSocket) {
+      v[0].setFrame(p.pressed ? 'socketOn' : 'socket');
+    } else if (p instanceof Altar) {
+      const bob = Math.sin(this.time * 2.4 + p.id) * 2;
+      v[1].setPosition(p.x, p.y - 16 + bob).setVisible(!p.used);
+      v[2].setAlpha(p.used ? 0 : 0.4 + Math.sin(this.time * 3) * 0.1);
+      if (!p.used) this.drawPrompt(p.x, p.y - 30, p);
+    } else if (p instanceof RunPortal) {
+      v[0].setAlpha(p.open ? 0.55 + Math.sin(this.time * 4) * 0.1 : 0.08);
+      if (p.open) {
+        for (let i = 0; i < 3; i++) {
+          const rr = 6 + ((this.time * 14 + i * 5) % 14);
+          this.gTop.lineStyle(1, 0xe6dcff, 1 - rr / 20).strokeEllipse(p.x, p.y, rr * 2, rr);
+        }
+      } else this.gGround.lineStyle(1, 0x6a4ad0, 0.5).strokeEllipse(p.x, p.y, 24, 12);
     } else if (p instanceof Building) {
       if (p.frame === 'heart') {
         v[1].setAlpha(0.32 + Math.sin(this.time * 1.6) * 0.08);
@@ -521,8 +552,8 @@ export class WorldRenderer {
 
   private makePickup(p: Pickup): Phaser.GameObjects.Image[] {
     const s = this.scene;
-    const color = p.echo ? hexNum(ECHOES[p.echo].color) : p.type === 'upgrade' ? 0xe8cf7e : 0xa8dc7c;
-    const core = p.type === 'upgrade' ? s.add.image(p.x, p.y, 'fx2', 'orb_upgrade') : s.add.image(p.x, p.y, 'props', p.echo ? `orb_${p.echo}` : 'mote');
+    const color = p.echo ? hexNum(ECHOES[p.echo].color) : p.type === 'upgrade' ? 0xe8cf7e : p.type === 'fragment' ? 0xc8a8ff : 0xa8dc7c;
+    const core = p.type === 'upgrade' ? s.add.image(p.x, p.y, 'fx2', 'orb_upgrade') : p.type === 'fragment' ? s.add.image(p.x, p.y, 'props', 'crystal').setTint(0xe6dcff) : s.add.image(p.x, p.y, 'props', p.echo ? `orb_${p.echo}` : 'mote');
     const glow = s.add.image(p.x, p.y, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(color).setScale(p.echo ? 1.3 : 0.6).setDepth(D_TOP - 3);
     return [core, glow];
   }
@@ -555,6 +586,8 @@ export class WorldRenderer {
           this.effectViews.set(e.id, v);
         }
         v.setPosition(Math.round(e.x), Math.round(e.y) + 2).setDepth(e.y).setFrame(heroFrame(e.facing, e.pose, e.t * 1.5, 0)).setAlpha(0.75 * e.alpha);
+      } else if (e instanceof Residue) {
+        this.drawResidue(e);
       } else if (e instanceof Zone) {
         this.drawZone(e);
       } else if (e instanceof OrbitGroup) {
@@ -614,6 +647,48 @@ export class WorldRenderer {
   private zoneSprites = new Map<number, Phaser.GameObjects.Image[]>();
 
   /** Thorn cells grow as spikes; snares are gold runes; wells swirl. */
+  /** Echo Residue: a rift (two linked rings), a cinder (embers on the ground) or a node (a resonant diamond). */
+  private drawResidue(r: Residue): void {
+    const g = this.gGround;
+    const k = r.remaining;
+    const fade = Math.min(1, k * 3);
+    const wob = Math.sin(this.time * 6 + r.id) * 1.5;
+    if (r.type === 'rift') {
+      for (const [x, y] of [
+        [r.x, r.y],
+        [r.x2, r.y2],
+      ]) {
+        g.fillStyle(0x3b2670, 0.5 * fade).fillEllipse(x, y + 1, 14, 8);
+        this.gTop.lineStyle(1, 0xc8a8ff, 0.9 * fade).strokeEllipse(x, y + 1, 14 + wob, 8 + wob * 0.5);
+        this.gTop.fillStyle(0xe6dcff, fade).fillRect(Math.round(x + Math.cos(this.time * 5) * 6) - 1, Math.round(y + Math.sin(this.time * 5) * 3), 2, 2);
+      }
+      // a faint dotted thread between the two ends
+      const n = Math.max(2, Math.floor(Math.hypot(r.x2 - r.x, r.y2 - r.y) / 8));
+      for (let i = 1; i < n; i++) {
+        if ((i + Math.floor(this.time * 8)) % 3) continue;
+        g.fillStyle(0xa98cff, 0.5 * fade).fillRect(Math.round(r.x + ((r.x2 - r.x) * i) / n), Math.round(r.y + ((r.y2 - r.y) * i) / n), 1, 1);
+      }
+    } else if (r.type === 'cinder') {
+      g.fillStyle(0x8a2a10, 0.35 * fade).fillEllipse(r.x, r.y, r.radius * 2, r.radius * 1.2);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9 + r.id;
+        const rr = (i / 7) * r.radius * 0.9;
+        const hot = Math.floor(this.time * 10 + i) % 3 === 0;
+        g.fillStyle(hot ? 0xffd36e : 0xf2a65a, fade).fillRect(Math.round(r.x + Math.cos(a) * rr), Math.round(r.y + Math.sin(a) * rr * 0.6), 2, 1);
+      }
+    } else {
+      const s = r.radius * 0.8 + wob;
+      this.gTop.lineStyle(1, 0xc7a4ff, 0.85 * fade).strokePoints([
+        { x: r.x, y: r.y - s * 0.6 },
+        { x: r.x + s, y: r.y },
+        { x: r.x, y: r.y + s * 0.6 },
+        { x: r.x - s, y: r.y },
+      ], true, true);
+      g.fillStyle(0xc7a4ff, 0.18 * fade).fillEllipse(r.x, r.y, s * 2, s * 1.2);
+    }
+    if (r.fixed) this.gTop.lineStyle(1, 0xe8cf7e, 0.9).strokeCircle(r.x, r.y, r.radius + 2);
+  }
+
   private drawZone(z: Zone): void {
     if (z.o.style === 'thorn') {
       let list = this.zoneSprites.get(z.id);
@@ -956,6 +1031,17 @@ export class WorldRenderer {
 
   handleFx(fx: Fx): void {
     switch (fx.t) {
+      case 'residue': {
+        const tint = fx.kind === 'cinder' ? 0xf2a65a : fx.kind === 'rift' ? 0xa98cff : 0xc7a4ff;
+        if (fx.ev === 'burst') {
+          this.flashGlow(fx.x, fx.y, tint, 2.2, 0.3);
+          this.ring(fx.x, fx.y, tint, 4, 30, 0.35);
+          this.spark(fx.x, fx.y, tint, 12, 120);
+        } else if (fx.ev === 'fix') this.ring(fx.x, fx.y, 0xe8cf7e, 16, 6, 0.3);
+        else if (fx.ev === 'spawn') this.ring(fx.x, fx.y, tint, 2, 12, 0.25);
+        else this.puff(fx.x, fx.y, 4);
+        break;
+      }
       case 'slash': {
         const key = `fx_slash${fx.step}`;
         const off = 9;

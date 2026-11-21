@@ -151,6 +151,12 @@ export const categoryOf = (tags: readonly string[] | undefined): EchoCategory | 
 export class EchoWarden extends Enemy {
   readonly kind = 'warden';
   attuned: EchoCategory | null = null;
+  /** Residue it has eaten: absorbs the next hits. */
+  residueShield = 0;
+  absorbResidue(world: World): void {
+    this.residueShield = 3;
+    world.fx.push({ t: 'heal', x: this.x, y: this.y });
+  }
   attuneT = 0;
   private recent: { cat: EchoCategory; t: number }[] = [];
   private sweepA = 0;
@@ -167,6 +173,12 @@ export class EchoWarden extends Enemy {
   }
 
   receiveHit(world: World, hit: Hit): number {
+    if (this.residueShield > 0 && this.active && !this.dead && hit.dmg > 0) {
+      this.residueShield--;
+      world.fx.push({ t: 'tink', x: this.x, y: this.y });
+      world.sfx('tink', this.x, this.y);
+      return 0;
+    }
     const cat = categoryOf(hit.tags);
     if (cat && this.active && !this.dead) {
       if (cat === this.attuned) hit = { ...hit, dmg: hit.dmg * 0.25 };

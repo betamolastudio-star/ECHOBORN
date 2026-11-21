@@ -43,6 +43,7 @@ export type Fx =
   | { t: 'fall'; x: number; y: number }
   | { t: 'bossIntro'; name: string }
   | { t: 'upgrade'; x: number; y: number }
+  | { t: 'residue'; x: number; y: number; kind: string; ev: 'spawn' | 'fix' | 'burst' | 'carry' | 'drop' | 'eaten' }
   | { t: 'shake'; amount: number; dur: number }
   | { t: 'sfx'; id: string; x?: number; y?: number };
 
@@ -50,7 +51,7 @@ export type Fx =
 export type GameEvent =
   | { t: 'echoGained'; id: EchoId; x: number; y: number }
   | { t: 'echoOverflow'; id: EchoId }
-  | { t: 'enemyKilled'; kind: string }
+  | { t: 'enemyKilled'; kind: string; elite?: boolean; fusions?: number }
   | { t: 'playerHurt' }
   | { t: 'playerDied' }
   | { t: 'attack' }
@@ -67,7 +68,11 @@ export type GameEvent =
   | { t: 'areaExit'; to: string }
   /** A Refuge station (Forge, Expedition Table, Archive, Heart Crystal, the Archivist's gate). */
   | { t: 'station'; id: string }
-  | { t: 'talk'; id: string };
+  | { t: 'talk'; id: string }
+  | { t: 'secretFound' }
+  | { t: 'fragment' }
+  | { t: 'runExit' }
+  | { t: 'residueLeft'; kind: string };
 
 export class World {
   tick = 0;
@@ -86,6 +91,11 @@ export class World {
   input!: InputState;
   /** Optional scripted hook run every tick (encounters, hints). */
   script: ((w: World) => void) | null = null;
+  /**
+   * Echo Residue hook (see residue.ts). Null in areas without residue (the Grove and the
+   * Crossing keep their Phase 3 rules); installed by enableResidue().
+   */
+  onResidue: ((kind: 'rift' | 'cinder' | 'node', x: number, y: number, x2?: number, y2?: number) => void) | null = null;
   /** Current objective shown in the HUD and guided by the wisp. */
   objective: { text: string; x: number; y: number; params?: Record<string, string | number> } | null = null;
 

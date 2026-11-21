@@ -4,6 +4,7 @@ import { allFusions, ECHOES, fusionCost, fusionId, getFusion } from '../sim/echo
 import { UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { glyphUrl } from './glyphs.ts';
+import { L } from '../i18n/index.ts';
 
 export interface HudState {
   hp: number;
@@ -554,15 +555,18 @@ export class UI {
     this.open(wrap);
   }
 
-  pause(handlers: { resume: () => void; codex: () => void; settings: () => void }): void {
+  pause(handlers: { resume: () => void; codex: () => void; settings: () => void; abandon?: () => void; mods?: string[] }): void {
     const card = h('div', 'panel card');
-    card.innerHTML = `<h2>Paused</h2><p>Your progress is saved at every lantern and every new echo.</p>
+    card.innerHTML = `<h2>${esc(L('Paused'))}</h2><p>${esc(handlers.abandon ? L('Expedition in progress. Leaving it ends the run without rewards; nothing you already own is lost.') : L('Your progress is saved at every lantern and every new echo.'))}</p>
+      ${handlers.mods?.length ? `<p><b>${esc(L('Modifiers'))}:</b> ${handlers.mods.map(esc).join(', ')}</p>` : ''}
       <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
-        <button class="btn" data-k="resume">Resume</button>
-        <button class="btn quiet" data-k="codex">Codex</button>
-        <button class="btn quiet" data-k="settings">Settings</button>
+        <button class="btn" data-k="resume">${esc(L('Resume'))}</button>
+        <button class="btn quiet" data-k="codex">${esc(L('Codex'))}</button>
+        <button class="btn quiet" data-k="settings">${esc(L('Settings'))}</button>
+        ${handlers.abandon ? `<button class="btn quiet" data-k="abandon">${esc(L('Abandon expedition'))}</button>` : ''}
       </div>`;
     this.open(card);
+    if (handlers.abandon) card.querySelector('[data-k="abandon"]')!.addEventListener('click', handlers.abandon);
     card.querySelector('[data-k="resume"]')!.addEventListener('click', handlers.resume);
     card.querySelector('[data-k="codex"]')!.addEventListener('click', handlers.codex);
     card.querySelector('[data-k="settings"]')!.addEventListener('click', handlers.settings);

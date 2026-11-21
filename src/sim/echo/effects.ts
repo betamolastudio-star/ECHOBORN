@@ -129,6 +129,7 @@ export class EmberSeed extends Effect {
       this.dead = true;
       const p = this.power;
       const ctx = this.ctx;
+      world.onResidue?.('cinder', this.x, this.y);
       world.addEffect(
         new Blast({
           x: this.x,
@@ -317,6 +318,7 @@ export class Ghost extends Effect {
       this.ended = true;
       this.dead = true;
       world.fx.push({ t: 'spawn', x: this.x, y: this.y });
+      if (!this.hostile) world.onResidue?.('node', this.x, this.y);
       this.ctx.emit(world, 'end', this.x, this.y);
     }
   }

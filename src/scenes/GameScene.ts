@@ -17,6 +17,12 @@ import { ALL_MODES, type ModeId } from '../game/save.ts';
 import { makePlan, tableSeed, type ExpeditionPlan } from '../world/expedition/plan.ts';
 import { archive, confirm, expeditionTable, heartShop, say } from '../ui/RefugeUI.ts';
 import { ENEMY_FACTORY } from '../sim/enemies.ts';
+import { createExpedition, type ExpeditionArea } from '../world/expedition/expedition.ts';
+import { completeChallenge, completeRun, failRun, MODES, BOSS_SHARDS, claim, canBuy, UNLOCKS, CHALLENGES, type RunSummary } from '../game/meta.ts';
+import { enableResidue } from '../sim/residue.ts';
+import { Altar } from '../sim/runProps.ts';
+import { results, rewardChoice, surgeChoice } from '../ui/RunUI.ts';
+import { RUN_MODS } from '../sim/runmods.ts';
 
 const STEP_MS = DT * 1000;
 const NEW_ECHOES: readonly EchoId[] = ['thorn', 'anchor', 'orbit', 'recall'];
@@ -25,16 +31,23 @@ export interface SceneData {
   area?: AreaId;
   /** Area the player walked in from (decides the arrival point). */
   from?: AreaId | null;
+  /** The expedition to build (area 'expedition'). */
+  plan?: ExpeditionPlan;
+  runId?: number;
 }
 
 let visibilityHooked = false;
 
-export function createArea(id: AreaId, s: Services, from: AreaId | null): Area {
+export function createArea(id: AreaId, s: Services, from: AreaId | null, data: SceneData = {}): Area {
   switch (id) {
     case 'crossing':
       return createCrossing(s.save, from === 'grove' || from === 'refuge' ? from : null);
+    case 'expedition': {
+      // QA: ?area=expedition&mode=lost&seed=123 builds a run directly
+      const plan = data.plan ?? makePlan((s.params.get('mode') as ModeId) || 'hunt', Number(s.params.get('seed') ?? 1));
+      return createExpedition(s.save, plan, data.runId ?? 0);
+    }
     case 'refuge':
-    case 'expedition':
     case 'stacks':
       return createRefuge(s.save);
     default:
@@ -95,8 +108,9 @@ export class GameScene extends Phaser.Scene {
     const qa = debug ? (params.get('area') as AreaId | null) : null;
     const areaId: AreaId = data.area ?? (qa ?? save.area);
     save.area = areaId === 'expedition' ? 'refuge' : areaId;
-    this.area = createArea(areaId, this.s, data.from ?? null);
+    this.area = createArea(areaId, this.s, data.from ?? null, data);
     const world = this.area.world;
+    if (areaId === 'refuge' || areaId === 'stacks') enableResidue(world);
 
     if (debug) {
       // QA shortcuts: ?debug=1&echoes=ember,blink&at=40,20&area=crossing
@@ -107,7 +121,8 @@ export class GameScene extends Phaser.Scene {
       (window as unknown as { __echoborn: unknown }).__echoborn = { scene: this, world, area: this.area, save, grove: this.area };
     }
 
-    this.view = new WorldRenderer(this, world, audio, areaId);
+    const shattered = areaId === 'expedition' && (this.area as ExpeditionArea).plan.env === 'shattered';
+    this.view = new WorldRenderer(this, world, audio, areaId, areaId === 'crossing' || shattered ? 'crossing' : 'grove');
     this.view.heartMend = save.story.archivist ? 1 : save.keys.length / 6;
     this.view.setScarf(save.cosmetic);
     this.view.shakeEnabled = save.settings.shake;
@@ -152,6 +167,7 @@ export class GameScene extends Phaser.Scene {
         if (this.hidden) {
           input.releaseAll();
           this.s.store.flush();
+          this.s.tele.exit(this.area.id);
         }
       });
     }
@@ -164,6 +180,17 @@ export class GameScene extends Phaser.Scene {
       ui.hint(L('The expedition was interrupted. You wake in the Refuge; everything you had earned before it is safe.'), 6000);
     } else if (data.from) ui.banner(L(this.area.name));
     else ui.hint(L('Welcome back.'), 2500);
+    if (areaId === 'expedition') {
+      const ex = this.area as ExpeditionArea;
+      tele.expeditionStart(ex.plan.mode);
+      tele.mark('firstExpedition');
+      if (ex.plan.challenge) tele.mark('firstChallengeRun');
+      this.queueBeat(async () => {
+        ui.banner(L(MODES[ex.plan.mode].name));
+        ui.hint(L(MODES[ex.plan.mode].objective) + ' ' + L('You have one second chance: the first fall sends you back to the room’s door.'), 7000);
+        if (ex.plan.mode === 'surge' && ex.layout.surgeStart) ui.hint(L('Borrowed pair: {a} then {b}. Your own echoes wait at home.', { a: L(ECHOES[ex.layout.surgeStart[0] as EchoId].name), b: L(ECHOES[ex.layout.surgeStart[1] as EchoId].name) }), 6000);
+      });
+    }
     if (areaId === 'refuge' && !save.story.refuge) {
       save.story.refuge = true;
       tele.mark('refugeEnter');
@@ -231,10 +258,11 @@ export class GameScene extends Phaser.Scene {
     this.followCamera(dt);
 
     const p = world.player;
-    const objective = world.objective?.text ?? null;
+    const objectiveRaw = world.objective?.text ?? null;
+    const objective = world.objective ? L(world.objective.text, world.objective.params) : null;
     if (objective && objective !== this.lastObjective) {
       this.lastObjective = objective;
-      tele.objective(objective);
+      tele.objective(objectiveRaw ?? objective);
     }
     const [a, b] = p.slots;
     const boss = world.enemies.find((e) => e.boss && e.active && !e.dead);
@@ -299,6 +327,10 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'cast': {
         save.stats.casts++;
+        if (e.infusion) {
+          const fid = fusionId(e.carrier, e.infusion);
+          save.fusionUse[fid] = (save.fusionUse[fid] ?? 0) + 1;
+        }
         tele.mark('firstCast');
         if (e.infusion) {
           tele.fusion(fusionId(e.carrier, e.infusion));
@@ -328,6 +360,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'enemyKilled':
         save.stats.kills++;
+        if (e.elite && (e.fusions ?? 0) >= 2 && completeChallenge(save, 'twofold')) ui.hint(L('Mastery: {name}', { name: L('Twofold') }), 3000);
         if (e.kind === 'emberling') tele.mark('emberlingKilled');
         break;
       case 'playerHurt':
@@ -377,7 +410,13 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'bossDefeated':
         if (!save.bosses.includes(e.id)) save.bosses.push(e.id);
-        tele.mark(e.id === 'knight' ? 'knightDefeated' : 'rootboundDefeated');
+        if (BOSS_SHARDS[e.id] && e.id !== 'archivist') {
+          const paid = claim(save, `boss:${e.id}`, BOSS_SHARDS[e.id]);
+          if (paid) ui.hint(L('+{n} Memory Shards', { n: paid }), 3000);
+        }
+        tele.boss(e.id);
+        if (e.id === 'knight') tele.mark('knightDefeated');
+        else if (e.id === 'rootbound') tele.mark('rootboundDefeated');
         cg.happytime();
         this.view.victoryPose();
         if (e.id === 'knight') {
@@ -394,7 +433,27 @@ export class GameScene extends Phaser.Scene {
         this.leaveTo(e.to as AreaId);
         break;
       case 'station':
-        this.useStation(e.id);
+        if (e.id.startsWith('altar:')) this.useAltar(Number(e.id.slice(6)));
+        else this.useStation(e.id);
+        break;
+      case 'runExit':
+        this.finishRun(true);
+        break;
+      case 'fragment':
+        audio.play('upgrade');
+        ui.hint(L('Memory fragment recovered.'), 1800);
+        break;
+      case 'secretFound': {
+        const paid = completeChallenge(save, 'secret');
+        ui.hint(L('A hidden alcove.') + (paid ? ' ' + L('Mastery: {name} (+{n} shards)', { name: L('Keen Eye'), n: paid }) : ''), 3500);
+        this.persist(true);
+        break;
+      }
+      case 'residueLeft':
+        tele.mark('firstResidue');
+        if (e.kind === 'rift') this.hintOnce('residue-rift', L('Blink left a rift behind. Step into it to warp to where you landed. Enemies can use it too.'), 6500);
+        if (e.kind === 'cinder') this.hintOnce('residue-cinder', L('Ember left a cinder: it burns whoever stands in it. A Pulse turns any residue into a burst; Anchor fixes it in place.'), 7000);
+        if (e.kind === 'node') this.hintOnce('residue-node', L('Your double left a resonance node. Cast while standing in it for a stronger echo.'), 6500);
         break;
       case 'talk':
         say(ui, L(villagerLine(e.id, save)));
@@ -492,11 +551,110 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startExpedition(plan: ExpeditionPlan): void {
-    this.s.ui.hint(L('Expeditions are not available yet.') + ' ' + plan.mode, 3000);
+    const { save } = this.s;
+    save.runs.started++;
+    const runId = save.runs.started;
+    save.runs.active = { id: runId, mode: plan.mode, seed: plan.seed, challenge: plan.challenge, daily: plan.daily, premod: plan.premod };
+    this.persist(true);
+    this.leaveTo('expedition', { plan, runId });
+  }
+
+  /** A reward altar (two run modifiers) or an Echo Surge altar (swap one echo). */
+  private useAltar(propId: number): void {
+    const { ui, save, audio, tele } = this.s;
+    const ex = this.area as ExpeditionArea;
+    const altar = ex.world.props.find((p) => p.id === propId) as Altar | undefined;
+    if (!altar || altar.used || ui.modal) return;
+    const p = ex.world.player;
+    this.menuOpen = true;
+    if (altar.variant === 'mods') {
+      const offers = ex.offers.filter((m) => !p.mods.has(m));
+      void rewardChoice(ui, offers.length ? offers : ex.offers, [...p.mods]).then((id) => {
+        altar.consume();
+        if (p.mods.size < 3) p.addMod(id);
+        if (!save.modsFound.includes(id)) save.modsFound.push(id);
+        p.heal(p.maxHp);
+        audio.play('unlock');
+        tele.mark('firstRunMod');
+        this.persist(true);
+      });
+    } else if (altar.variant === 'surge' && ex.surgeOffer) {
+      void surgeChoice(ui, ex.surgeOffer, p.slots).then((c) => {
+        altar.consume();
+        if (!c) return;
+        p.owned.delete(p.slots[c.slot]!);
+        p.owned.add(c.id);
+        p.slots[c.slot] = c.id;
+        audio.play('echoGained');
+      });
+    }
+  }
+
+  /** End of an expedition: rewards (once), challenges, results, then home. */
+  private finishRun(cleared: boolean): void {
+    const ex = this.area as ExpeditionArea;
+    if (ex.run.finished) return;
+    ex.run.finished = true;
+    const { save, ui, tele, audio, cg } = this.s;
+    const time = ex.world.time - ex.run.startT;
+    const p = ex.world.player;
+    const today = dateKey(new Date());
+    const surgeFusions = [...ex.run.fusions].filter((f) => f.includes('>')).length;
+    const summary: RunSummary = { mode: ex.plan.mode, challenge: ex.plan.challenge, daily: ex.plan.daily, elites: ex.run.elites, fragments: ex.run.fragments, risky: ex.run.risky, distinctFusions: surgeFusions, hits: ex.run.hits };
+    const done: string[] = [];
+    let res = { paid: 0, lines: [] as { label: string; shards: number }[], newKey: false };
+    if (cleared) {
+      res = completeRun(save, ex.run.id, summary, time, ex.plan.seed, today);
+      const tryC = (id: string, cond: boolean) => {
+        if (cond && completeChallenge(save, id)) done.push(L(CHALLENGES.find((c) => c.id === id)!.name));
+      };
+      tryC('untouched', ex.run.hits === 0);
+      tryC('fractured', ex.plan.challenge);
+      tryC('daily', ex.plan.daily);
+      tryC('surgeon', ex.plan.mode === 'surge' && surgeFusions >= 6);
+      tele.expeditionEnd(true, time);
+      tele.mark('firstExpeditionClear');
+      audio.play('victory');
+      cg.happytime();
+    } else {
+      failRun(save, ex.run.id, ex.plan.mode, time, ex.plan.seed, ex.plan.challenge, ex.plan.daily);
+      tele.expeditionEnd(false, time);
+    }
+    save.runs.active = null;
+    this.persist(true);
+    this.menuOpen = true;
+    void results(ui, {
+      cleared,
+      modeName: L(MODES[ex.plan.mode].name),
+      time,
+      lines: res.lines,
+      paid: res.paid,
+      shards: save.shards,
+      mods: [...p.mods],
+      fusions: ex.run.fusions.size,
+      challenges: done,
+      newKey: res.newKey,
+      next: this.nextGoals(),
+    }).then(() => this.leaveTo('refuge'));
+  }
+
+  /** One to three concrete reasons to keep playing, shown on the results screen. */
+  private nextGoals(): string[] {
+    const { save } = this.s;
+    const out: string[] = [];
+    if (save.keys.length < 3) out.push(L('Memory Keys: {n}/3. Try a kind of expedition you have not cleared yet.', { n: save.keys.length }));
+    else if (!save.story.archivist) out.push(L('All three keys: the Archivist’s gate is open.'));
+    const affordable = UNLOCKS.find((u) => canBuy(save, u.id) === 'ok');
+    const near = UNLOCKS.filter((u) => canBuy(save, u.id) === 'shards').sort((a, b) => a.cost - b.cost)[0];
+    if (affordable) out.push(L('You can afford {name} at the Heart Crystal.', { name: L(affordable.name) }));
+    else if (near) out.push(L('{n} more shards for {name}.', { n: near.cost - save.shards, name: L(near.name) }));
+    const untried = 56 - save.fusions.length;
+    if (out.length < 3 && untried > 0) out.push(L('{n} fusions still untried.', { n: untried }));
+    return out.slice(0, 3);
   }
 
   /** Short, non-narrative transition: fade, save, rebuild the scene in the next area. */
-  private leaveTo(to: AreaId): void {
+  private leaveTo(to: AreaId, extra: { plan?: ExpeditionPlan; runId?: number } = {}): void {
     if (this.leaving) return;
     const { save, ui, tele, cg } = this.s;
     this.leaving = true;
@@ -511,7 +669,7 @@ export class GameScene extends Phaser.Scene {
     const AREA_NAMES: Record<string, string> = { crossing: 'Shattered Crossing', grove: 'Whispering Grove', refuge: 'The Hollow Refuge', expedition: 'Expedition', stacks: 'The Archivist’s Stacks' };
     ui.fade(true, L(AREA_NAMES[to] ?? ''));
     const from = this.area.id;
-    this.time.delayedCall(650, () => this.scene.restart({ area: to, from } satisfies SceneData));
+    this.time.delayedCall(650, () => this.scene.restart({ area: to, from, ...extra } satisfies SceneData));
   }
 
   private queueBeat(fn: () => Promise<void>): void {
@@ -561,6 +719,7 @@ export class GameScene extends Phaser.Scene {
     const id = fusionId(a, b);
     if (save.fusions.includes(id)) return;
     save.fusions.push(id);
+    if (save.fusions.length >= 20 && completeChallenge(save, 'scholar')) ui.hint(L('Mastery: {name}', { name: L('Scholar') }), 3000);
     this.persist(true);
     tele.mark('firstFusion');
     audio.play('fusion');
@@ -573,7 +732,8 @@ export class GameScene extends Phaser.Scene {
   private contextHints(): void {
     const world = this.area.world;
     const p = world.player;
-    if (this.s.save.slots[0] !== p.slots[0] || this.s.save.slots[1] !== p.slots[1]) this.s.save.slots = [p.slots[0], p.slots[1]];
+    const borrowed = this.area.id === 'expedition' && (this.area as ExpeditionArea).plan.mode === 'surge';
+    if (!borrowed && (this.s.save.slots[0] !== p.slots[0] || this.s.save.slots[1] !== p.slots[1])) this.s.save.slots = [p.slots[0], p.slots[1]];
     const now = world.time;
     if (now - this.lastHintAt < 12 || world.tick % 20 !== 0) return;
     const h = this.area.hint(world);
@@ -616,6 +776,25 @@ export class GameScene extends Phaser.Scene {
     const { ui, save, tele } = this.s;
     save.stats.deaths++;
     tele.death();
+    if (this.area.id === 'expedition') {
+      const ex = this.area as ExpeditionArea;
+      if (ex.run.resolve <= 0) {
+        this.finishRun(false);
+        return;
+      }
+      ex.run.resolve--;
+      ui.fade(true, L('Your echo holds...'));
+      this.time.delayedCall(700, () => {
+        ex.onPlayerDied();
+        ex.world.player.respawn(ex.run.checkpoint.x, ex.run.checkpoint.y, ex.world);
+        this.camX = ex.run.checkpoint.x;
+        this.camY = ex.run.checkpoint.y;
+        ui.fade(false);
+        ui.hint(L('Second chance used. The next fall ends the expedition.'), 4000);
+        this.dying = false;
+      });
+      return;
+    }
     ui.fade(true, 'The echo fades...');
     this.time.delayedCall(700, () => {
       const a = this.area;
@@ -625,7 +804,8 @@ export class GameScene extends Phaser.Scene {
       this.camX = cp.x;
       this.camY = cp.y;
       ui.fade(false);
-      ui.hint('Resonance restored. The creatures here have reset.', 3500);
+      ui.hint(L('Resonance restored. The creatures here have reset.'), 3500);
+      tele.retry();
       this.dying = false;
       this.persist(true);
     });
@@ -641,7 +821,15 @@ export class GameScene extends Phaser.Scene {
     }
     this.menuOpen = true;
     this.s.audio.play('ui');
+    const inRun = this.area.id === 'expedition' && !(this.area as ExpeditionArea).run.finished;
     ui.pause({
+      abandon: inRun
+        ? () => {
+            ui.closeModal();
+            this.finishRun(false);
+          }
+        : undefined,
+      mods: inRun ? [...this.area.world.player.mods].map((m) => L(RUN_MODS[m as keyof typeof RUN_MODS]?.name ?? m)) : [],
       resume: () => ui.closeModal(),
       codex: () => {
         ui.closeModal();
@@ -703,8 +891,11 @@ export class GameScene extends Phaser.Scene {
   private persist(immediate = false): void {
     const { save, store } = this.s;
     const p = this.area.world.player;
-    save.owned = [...p.owned];
-    save.slots = [p.slots[0], p.slots[1]];
+    const borrowed = this.area.id === 'expedition' && (this.area as ExpeditionArea).plan.mode === 'surge';
+    if (!borrowed) {
+      save.owned = [...p.owned];
+      save.slots = [p.slots[0], p.slots[1]];
+    }
     save.upgrades = [...p.upgrades];
     store.save(save, immediate);
   }

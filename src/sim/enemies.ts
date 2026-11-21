@@ -32,6 +32,13 @@ export abstract class Enemy extends Actor {
   vulnerable = 0;
   /** Training targets: ignored by music, objectives and "is a fight on" checks. */
   passive = false;
+  /** Expedition elites (see elite.ts): trait name, shield points, speed, death effect. */
+  elite: string | null = null;
+  eliteShield = 0;
+  speedMul = 1;
+  onDeathExtra: ((world: World) => void) | null = null;
+  /** Distinct fusions that hurt this enemy (the "Twofold" challenge). */
+  fusionHits = new Set<string>();
   private stuckT = 0;
   private lastX = 0;
   private lastY = 0;
@@ -71,6 +78,10 @@ export abstract class Enemy extends Actor {
       return;
     }
     this.think(world);
+    if (this.speedMul !== 1) {
+      this.vx *= this.speedMul;
+      this.vy *= this.speedMul;
+    }
     const blocked = this.integrate(world);
     this.trackStuck(world, blocked);
   }
@@ -127,6 +138,16 @@ export abstract class Enemy extends Actor {
 
   receiveHit(world: World, hit: Hit): number {
     if (!this.active) return 0;
+    if (this.eliteShield > 0 && hit.dmg > 0 && !this.dead) {
+      const absorbed = Math.min(this.eliteShield, hit.dmg);
+      this.eliteShield -= absorbed;
+      hit = { ...hit, dmg: hit.dmg - absorbed };
+      if (hit.dmg <= 0) {
+        world.fx.push({ t: 'tink', x: this.x, y: this.y });
+        world.sfx('tink', this.x, this.y);
+        return 0;
+      }
+    }
     const h = this.vulnerable > 0 ? { ...hit, dmg: hit.dmg * 1.5 } : hit;
     const dealt = super.receiveHit(world, h);
     if (dealt > 0 && !this.dead) this.onHurt(world, hit);
@@ -139,8 +160,9 @@ export abstract class Enemy extends Actor {
     this.dead = true;
     this.tele = null;
     world.fx.push({ t: 'death', x: this.x, y: this.y, kind: this.kind });
-    world.events.push({ t: 'enemyKilled', kind: this.kind });
+    world.events.push({ t: 'enemyKilled', kind: this.kind, elite: this.elite !== null, fusions: this.fusionHits.size });
     world.player.onEnemyKilled();
+    this.onDeathExtra?.(world);
     world.sfx('enemyDie', this.x, this.y);
     const at = world.findFreeNear(this.x, this.y, 4) ?? { x: world.player.x, y: world.player.y };
     if (this.dropEcho) world.addPickup(new Pickup(at.x, at.y, 'echo', this.dropEcho));

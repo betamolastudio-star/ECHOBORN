@@ -352,12 +352,12 @@ export class Pickup {
   readonly id = newId();
   x: number;
   y: number;
-  readonly type: 'echo' | 'mote' | 'upgrade';
+  readonly type: 'echo' | 'mote' | 'upgrade' | 'fragment';
   readonly echo: EchoId | null;
   readonly upgrade: UpgradeId | null;
   taken = false;
   t = 0;
-  constructor(x: number, y: number, type: 'echo' | 'mote' | 'upgrade', echo: EchoId | null, upgrade: UpgradeId | null = null) {
+  constructor(x: number, y: number, type: 'echo' | 'mote' | 'upgrade' | 'fragment', echo: EchoId | null, upgrade: UpgradeId | null = null) {
     this.x = x;
     this.y = y;
     this.type = type;
@@ -380,6 +380,12 @@ export class Pickup {
       if (this.type === 'mote') {
         p.heal(1);
         world.fx.push({ t: 'heal', x: p.x, y: p.y });
+        world.sfx('mote');
+        return;
+      }
+      if (this.type === 'fragment') {
+        world.fx.push({ t: 'upgrade', x: this.x, y: this.y });
+        world.events.push({ t: 'fragment' });
         world.sfx('mote');
         return;
       }

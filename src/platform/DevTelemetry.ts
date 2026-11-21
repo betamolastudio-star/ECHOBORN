@@ -54,6 +54,13 @@ interface Session {
   playSeconds: number;
   fpsSamples: number[];
   lastObjective: string;
+  /** Phase 4: expeditions, bosses, retries and where the session ended. */
+  expeditions: { mode: string; startedAt: number; seconds: number | null; result: 'clear' | 'fail' | 'open' }[];
+  bosses: string[];
+  retries: number;
+  fusionCasts: number;
+  /** Area and objective when the page was hidden or closed: an observable drop-off point. */
+  exitPoint: { area: string; objective: string; at: number } | null;
 }
 
 const KEY = 'echoborn.telemetry';
@@ -77,6 +84,11 @@ export class DevTelemetry {
       playSeconds: 0,
       fpsSamples: [],
       lastObjective: '',
+      expeditions: [],
+      bosses: [],
+      retries: 0,
+      fusionCasts: 0,
+      exitPoint: null,
     };
     (window as unknown as { echobornTelemetry: unknown }).echobornTelemetry = {
       current: () => this.s,
@@ -110,7 +122,37 @@ export class DevTelemetry {
   }
 
   fusion(id: string): void {
+    this.s.fusionCasts++;
     if (!this.s.fusionsTried.includes(id)) this.s.fusionsTried.push(id);
+  }
+
+  expeditionStart(mode: string): void {
+    this.s.expeditions.push({ mode, startedAt: Math.round(this.now()), seconds: null, result: 'open' });
+    this.persist();
+  }
+
+  expeditionEnd(cleared: boolean, seconds: number): void {
+    const e = [...this.s.expeditions].reverse().find((x) => x.result === 'open');
+    if (e) {
+      e.result = cleared ? 'clear' : 'fail';
+      e.seconds = Math.round(seconds);
+    }
+    this.persist();
+  }
+
+  boss(id: string): void {
+    if (!this.s.bosses.includes(id)) this.s.bosses.push(id);
+  }
+
+  /** A fight restarted after a fall (checkpoint retry). */
+  retry(): void {
+    this.s.retries++;
+  }
+
+  /** Records where the player was when the page went away. */
+  exit(area: string): void {
+    this.s.exitPoint = { area, objective: this.s.lastObjective, at: Math.round(this.now()) };
+    this.persist();
   }
 
   objective(text: string): void {

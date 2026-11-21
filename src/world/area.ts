@@ -6,12 +6,13 @@ import { ENEMY_FACTORY, type Enemy } from '../sim/enemies.ts';
 import { EchoWarden, FractureSentinel, Phasemoth } from '../sim/enemies2.ts';
 import { Gate, Pickup } from '../sim/props.ts';
 import type { World } from '../sim/World.ts';
+import { makeElite, type EliteTrait } from '../sim/elite.ts';
 
 export type AreaId = 'grove' | 'crossing' | 'refuge' | 'expedition' | 'stacks';
 
 /** Spawn kinds: s skitterling, e emberling, h thudhorn, m phasemoth, w warden, t sentinel, R rootbound, K knight. */
 export type SpawnKind = 's' | 'e' | 'h' | 'm' | 'w' | 't' | 'R' | 'K';
-export type Spawn = { k: SpawnKind; x: number; y: number };
+export type Spawn = { k: SpawnKind; x: number; y: number; elite?: string };
 
 const FACTORY: Record<SpawnKind, (x: number, y: number) => Enemy> = {
   ...(ENEMY_FACTORY as Record<'s' | 'e' | 'h', (x: number, y: number) => Enemy>),
@@ -34,6 +35,10 @@ export interface EncounterDef {
   lock?: string;
   /** Gates opened for good once cleared (e.g. a boss guarding a path). */
   opens?: string;
+  /** Health multiplier for every enemy (Challenge Mode). */
+  hpMul?: number;
+  /** Elites spawned by this encounter show a boss bar with this name. */
+  eliteBoss?: string;
 }
 
 export class EncounterRun {
@@ -117,6 +122,14 @@ export class EncounterRun {
     this.enemies = this.def.waves[this.wave].map((s) => {
       const en = FACTORY[s.k](s.x * TILE + 8, s.y * TILE + 8);
       en.encounter = this.def.id;
+      if (this.def.hpMul && this.def.hpMul !== 1) {
+        en.maxHp = Math.round(en.maxHp * this.def.hpMul);
+        en.hp = en.maxHp;
+      }
+      if (s.elite) {
+        makeElite(en, s.elite as EliteTrait);
+        if (this.def.eliteBoss) en.boss = this.def.eliteBoss;
+      }
       world.addEnemy(en);
       world.fx.push({ t: 'spawn', x: en.x, y: en.y });
       return en;

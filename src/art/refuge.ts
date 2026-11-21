@@ -400,5 +400,25 @@ export function buildRefuge(): Sheet {
       pc.px(Math.round(fx), fy - 1, [PAL.flowerPink, PAL.flowerCream, PAL.flowerBlue][i % 3]);
     }
   });
+  // a cracked wall hiding an alcove (expeditions): stone with a bright fracture
+  p.add('crackedWall', 16, 22, (pc) => {
+    pc.rect(0, 4, 16, 18, PAL.stoneDark);
+    pc.rect(0, 0, 16, 6, PAL.stone);
+    pc.rect(0, 0, 16, 1, PAL.stoneLight);
+    for (let y = 6; y < 22; y += 4) pc.rect(0, y, 16, 1, PAL.stoneDeep);
+    for (let y = 6; y < 22; y += 8) pc.rect(7, y, 1, 4, PAL.stoneDeep);
+    const crack: [number, number][] = [[8, 2], [7, 5], [9, 8], [6, 11], [8, 14], [10, 17], [9, 21]];
+    for (let i = 0; i < crack.length - 1; i++) pc.line(crack[i][0], crack[i][1], crack[i + 1][0], crack[i + 1][1], PAL.riftLight);
+    pc.px(6, 11, PAL.riftGlow);
+  });
+  // the expedition altar: a short stone plinth with a floating shard
+  p.add('altar', 20, 20, (pc) => {
+    pc.ellipse(10, 17, 9, 3, PAL.stoneDark);
+    pc.rect(4, 8, 12, 9, PAL.stone);
+    pc.rect(4, 8, 12, 2, PAL.stoneLight);
+    pc.rect(12, 10, 4, 7, PAL.stoneDark);
+    pc.rect(3, 6, 14, 3, PAL.stoneLight);
+    pc.rect(6, 12, 8, 1, PAL.gold);
+  });
   return p.build(512);
 }

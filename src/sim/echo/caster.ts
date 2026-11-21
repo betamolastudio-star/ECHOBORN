@@ -447,6 +447,7 @@ function castBlink(world: World, ctx: FusionCtx, angle: number, power: number): 
   p.iframes = Math.max(p.iframes, b.iframes);
   world.fx.push({ t: 'blink', x0, y0, x1: dest.x, y1: dest.y });
   world.sfx('blink', dest.x, dest.y);
+  if (len > 12) world.onResidue?.('rift', x0, y0, dest.x, dest.y);
   ctx.emit(world, 'end', dest.x, dest.y);
 }
 

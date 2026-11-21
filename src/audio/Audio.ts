@@ -411,6 +411,42 @@ export class Audio {
       case 'uiOk':
         this.tone('triangle', 880, 1320, 0.08, 0.06);
         break;
+      case 'unlock':
+        // a bright rising arpeggio with a glassy tail: the Heart answers
+        [72, 76, 79, 84, 88].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.5, 0.07, i * 0.06));
+        this.tone('sine', mtof(96), mtof(96), 1.2, 0.03, 0.32);
+        break;
+      case 'shard':
+        this.tone('sine', mtof(88), mtof(91), 0.18, 0.06);
+        this.tone('triangle', mtof(95), mtof(95), 0.25, 0.03, 0.05);
+        break;
+      case 'victory':
+        // a short fanfare (I - IV - V - I in D)
+        [
+          [62, 66, 69],
+          [67, 71, 74],
+          [69, 73, 76],
+          [74, 78, 81],
+        ].forEach((ch, i) => ch.forEach((m) => this.tone(i === 3 ? 'triangle' : 'square', mtof(m), mtof(m), i === 3 ? 1.4 : 0.22, i === 3 ? 0.06 : 0.035, i * 0.2)));
+        break;
+      case 'rec':
+        // the Archivist starts recording: a low click and a rising sine
+        this.tone('square', 90, 90, 0.04, 0.08);
+        this.tone('sine', 220, 660, 0.5, 0.05, 0.05);
+        break;
+      case 'replay':
+        this.tone('sawtooth', 660, 220, 0.5, 0.04);
+        this.hiss(0.4, 0.06, 'bandpass', 2400, 600, 0, 0, 2);
+        break;
+      case 'backlash':
+        this.tone('sine', 140, 40, 0.6, 0.35);
+        this.hiss(0.5, 0.2, 'bandpass', 3000, 300, 0, 0, 1);
+        [79, 74, 70].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.3, 0.06, 0.05 + i * 0.07));
+        break;
+      case 'erasure':
+        this.tone('sawtooth', 50, 30, 2.2, 0.1);
+        this.hiss(2.2, 0.08, 'lowpass', 600, 120, 0, 0, 1);
+        break;
     }
   }
 
@@ -434,7 +470,7 @@ export class Audio {
     this.intensity += (this.targetIntensity - this.intensity) * 0.05;
     this.combatBus.gain.setTargetAtTime(Math.min(1, this.intensity), c.currentTime, 0.3);
     this.bossBus.gain.setTargetAtTime(Math.max(0, this.intensity - 1), c.currentTime, 0.4);
-    const eighth = 60 / (this.track === 'crossing' ? 84 : 92) / 2;
+    const eighth = 60 / (this.track === 'crossing' ? 84 : this.track in TRACKS ? TRACKS[this.track as keyof typeof TRACKS].bpm : 92) / 2;
     while (this.nextNoteTime < c.currentTime + 0.2) {
       this.playStep(this.step, this.nextNoteTime - c.currentTime);
       this.nextNoteTime += eighth;
@@ -443,6 +479,8 @@ export class Audio {
   }
 
   private playStep(step: number, when: number): void {
+    const t = this.track === 'none' ? 'grove' : this.track;
+    if (t === 'refuge' || t === 'expedition' || t === 'archivist') return this.playTable(TRACKS[t], step, when);
     const bar = Math.floor(step / 8) % 8;
     const beat = step % 8;
     const crossing = this.track === 'crossing';
@@ -524,4 +562,167 @@ export class Audio {
     if (beat % 2 === 0) this.tone('sine', 90, 35, 0.25, 0.35, when, 0, bb);
     if (beat === 7) this.hiss(0.2, 0.15, 'bandpass', 900, 2400, when, 0, 2, bb);
   }
+
+  /** Plays one eighth of a table-driven track (Refuge, Expedition, Archivist). */
+  private playTable(tr: TrackDef, step: number, when: number): void {
+    const bar = Math.floor(step / 8) % 8;
+    const beat = step % 8;
+    const chord = tr.chords[bar % tr.chords.length];
+    const root = tr.roots[bar % tr.roots.length];
+    const music = this.musicBus;
+    if (beat === 0) for (const n of chord) this.tone(tr.pad, mtof(n), mtof(n), tr.padLen, tr.padVol, when, 0, music);
+    if (tr.bassBeats.includes(beat)) this.tone('sine', mtof(root), mtof(root), beat === 0 ? 1.1 : 0.45, 0.12, when, 0, music);
+    const n = tr.melody[bar % tr.melody.length][beat];
+    if (n && (Math.floor(step / 64) === 1 || bar < tr.melodyBars)) {
+      const o = this.ctx!;
+      const t = o.currentTime + when;
+      const osc = o.createOscillator();
+      osc.type = tr.lead;
+      osc.frequency.value = mtof(n);
+      const flt = o.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = tr.leadCut;
+      const g = o.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(tr.leadVol, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + tr.leadLen);
+      osc.connect(flt).connect(g);
+      g.connect(music);
+      g.connect(this.delayIn);
+      osc.start(t);
+      osc.stop(t + tr.leadLen + 0.1);
+    }
+    if (tr.shaker && beat % 2 === 1) this.hiss(0.04, 0.022, 'highpass', 7000, 6000, when, 0.2, 1, music);
+    if (tr.pluck && beat % 2 === 0) this.tone('triangle', mtof(chord[(beat / 2) % chord.length] + 12), mtof(chord[(beat / 2) % chord.length] + 12), 0.18, 0.025, when, beat % 4 ? 0.3 : -0.3, music);
+    // combat and boss layers, as for the other tracks
+    const cb = this.combatBus;
+    this.tone('square', mtof(chord[beat % chord.length] + 12), mtof(chord[beat % chord.length] + 12), 0.12, 0.02, when, beat % 2 ? 0.3 : -0.3, cb);
+    if (beat % 4 === 0) this.tone('sine', 120, 40, 0.18, 0.3, when, 0, cb);
+    if (beat % 4 === 2) this.hiss(0.12, 0.12, 'bandpass', 1800, 900, when, 0, 1, cb);
+    const bb = this.bossBus;
+    this.tone('sawtooth', mtof(root + 12), mtof(root + 12), 0.1, 0.03, when, 0, bb);
+    if (beat % 2 === 0) this.tone('sine', 90, 35, 0.25, 0.35, when, 0, bb);
+    if (beat === 7 || (t2(tr) && beat === 3)) this.hiss(0.2, 0.15, 'bandpass', 900, 2400, when, 0, 2, bb);
+  }
 }
+
+const t2 = (tr: TrackDef) => tr.bpm > 100;
+
+interface TrackDef {
+  bpm: number;
+  chords: number[][];
+  roots: number[];
+  melody: number[][];
+  /** Bars of melody in the first half of the loop (the second half always plays it). */
+  melodyBars: number;
+  bassBeats: number[];
+  pad: OscillatorType;
+  padLen: number;
+  padVol: number;
+  lead: OscillatorType;
+  leadCut: number;
+  leadVol: number;
+  leadLen: number;
+  shaker: boolean;
+  pluck: boolean;
+}
+
+/** Original compositions, written as data. */
+const TRACKS: Record<'refuge' | 'expedition' | 'archivist', TrackDef> = {
+  // The Hollow Refuge: warm, slow, a lullaby in F major with a music-box lead
+  refuge: {
+    bpm: 72,
+    chords: [
+      [53, 57, 60, 64],
+      [50, 53, 57, 60],
+      [46, 50, 53, 58],
+      [48, 52, 55, 60],
+    ],
+    roots: [41, 38, 34, 36],
+    melody: [
+      [72, 0, 0, 74, 76, 0, 0, 0],
+      [74, 0, 72, 0, 69, 0, 0, 0],
+      [70, 0, 72, 0, 74, 0, 70, 0],
+      [72, 0, 0, 0, 0, 0, 0, 0],
+      [77, 0, 76, 0, 74, 0, 72, 0],
+      [69, 0, 0, 72, 0, 0, 0, 0],
+      [70, 0, 74, 0, 72, 0, 70, 0],
+      [69, 0, 0, 0, 0, 0, 0, 0],
+    ],
+    melodyBars: 4,
+    bassBeats: [0, 4],
+    pad: 'sine',
+    padLen: 3.6,
+    padVol: 0.04,
+    lead: 'triangle',
+    leadCut: 2400,
+    leadVol: 0.035,
+    leadLen: 0.9,
+    shaker: false,
+    pluck: true,
+  },
+  // Expeditions: driving, D dorian, a restless square lead
+  expedition: {
+    bpm: 108,
+    chords: [
+      [50, 57, 60, 65],
+      [48, 55, 59, 64],
+      [46, 53, 57, 62],
+      [48, 55, 60, 64],
+    ],
+    roots: [38, 36, 34, 36],
+    melody: [
+      [74, 0, 77, 0, 76, 74, 0, 72],
+      [71, 0, 0, 72, 74, 0, 0, 0],
+      [70, 0, 72, 74, 0, 77, 0, 76],
+      [74, 0, 0, 0, 72, 0, 0, 0],
+      [81, 0, 79, 0, 77, 0, 76, 0],
+      [74, 0, 76, 0, 77, 0, 0, 0],
+      [79, 0, 77, 76, 0, 74, 0, 72],
+      [74, 0, 0, 0, 0, 0, 0, 0],
+    ],
+    melodyBars: 2,
+    bassBeats: [0, 3, 5],
+    pad: 'triangle',
+    padLen: 2.4,
+    padVol: 0.03,
+    lead: 'square',
+    leadCut: 1600,
+    leadVol: 0.028,
+    leadLen: 0.4,
+    shaker: true,
+    pluck: false,
+  },
+  // The Archivist: dark, chromatic, a pipe-organ pad over a heartbeat bass
+  archivist: {
+    bpm: 96,
+    chords: [
+      [45, 52, 57, 60],
+      [46, 53, 58, 61],
+      [44, 51, 56, 59],
+      [45, 49, 52, 57],
+    ],
+    roots: [33, 34, 32, 33],
+    melody: [
+      [69, 0, 0, 70, 0, 0, 69, 0],
+      [68, 0, 0, 0, 65, 0, 0, 0],
+      [69, 0, 72, 0, 71, 0, 68, 0],
+      [69, 0, 0, 0, 0, 0, 0, 0],
+      [76, 0, 75, 0, 72, 0, 71, 0],
+      [72, 0, 0, 69, 0, 0, 68, 0],
+      [69, 70, 72, 0, 75, 0, 76, 0],
+      [69, 0, 0, 0, 0, 0, 0, 0],
+    ],
+    melodyBars: 4,
+    bassBeats: [0, 1, 4, 5],
+    pad: 'sawtooth',
+    padLen: 3,
+    padVol: 0.018,
+    lead: 'sawtooth',
+    leadCut: 1200,
+    leadVol: 0.03,
+    leadLen: 0.6,
+    shaker: false,
+    pluck: true,
+  },
+};

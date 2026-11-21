@@ -244,9 +244,7 @@ export async function phase4(ctx) {
   R.p4.keysAfterHunt = s1.keys;
 
   // spend shards at the Heart: Echo Surge charts if affordable, else the cheapest unlock
-  await goTo(T(25), T(23), { tol: 6, timeout: 30000 });
-  await press('KeyW');
-  await press('KeyE');
+  R.p4.heartOpened = await use(25, 22);
   await wait(400);
   await shotOnce('p4-heart');
   const bought = await ev(() => {

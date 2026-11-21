@@ -1,9 +1,10 @@
-// Full Phase 3 playthrough: Whispering Grove (with its optional guardian), Shattered
+// Full playthrough from a new game (Phases 2–4): Whispering Grove (with its optional guardian), Shattered
 // Crossing to the Fractured Knight, optional rooms, then a reload to verify the save.
 // Usage: node tools/e2e-full.mjs [baseUrl] [outDir]
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import { createBot } from './bot.mjs';
+import { phase4 } from './p4steps.mjs';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:4173/';
 const out = process.argv[3] ?? 'test-results/full';
@@ -345,6 +346,9 @@ const tele = await page.evaluate(() => window.echobornTelemetry.current());
 R.save = { area: after.area, owned: after.owned, upgrades: after.save.upgrades, bosses: after.save.bosses, fusions: after.save.fusions.length, puzzles: after.save.puzzles };
 R.telemetryBeforeReload = before.stats;
 R.milestonesAfterReload = tele.milestones;
+// ======================================================== Phase 4: the Refuge, expeditions, the Archivist
+bot.writeJson('e2e-full-results.json', R);
+await phase4({ page, bot, log, R, shot, errors });
 R.errors = errors;
 R.seconds = Math.round((Date.now() - T0) / 1000);
 bot.writeJson('e2e-full-results.json', R);

@@ -140,7 +140,9 @@ export class TrainingDummy extends Enemy {
     this.passive = true;
     this.knockResist = 1;
   }
-  protected onSpawned(): void {}
+  protected onSpawned(): void {
+    this.enter('idle');
+  }
   protected think(world: World): void {
     this.clock += DT;
     if (this.variant === 'move') {

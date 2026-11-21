@@ -241,6 +241,11 @@ test('review: buying the training grounds adds them to the Refuge at once', asyn
   addTraining(a.world);
   assert.equal(count(), 3, 'moving and shielded dummies, once');
   assert.ok(a.world.props.some((p) => (p as { station?: string }).station === 'spar'));
+  // the moving dummy actually moves once it has appeared
+  const mover = a.world.enemies.find((e) => (e as { variant?: string }).variant === 'move')!;
+  const x0 = mover.x;
+  for (let i = 0; i < 120; i++) a.world.step({ ...emptyInput() });
+  assert.ok(Math.abs(mover.x - x0) > 5, 'it strides back and forth');
 });
 
 test('review: at three modifiers a new one replaces the oldest', () => {

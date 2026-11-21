@@ -33,11 +33,11 @@ export const CROSSING_ENCOUNTERS: EncounterDef[] = [
 ];
 
 const SIGNS: Record<string, string> = {
-  '30,32': 'A tablet half-sunk in crystal: "The Crossing joined seven cities. The Fracture kept the bridges and threw away the roads."',
-  '14,28': 'Two soil sockets, gripped by roots at the same time, open the old garden door.',
-  '6,29': 'The garden kept growing after the gardeners were gone. Its bloom is yours.',
-  '50,30': 'A chart of stars nobody can see from here. It names fusions you have not tried yet.',
-  '16,2': 'The Spire. Beyond it, people say, a village keeps what the Fracture forgets.',
+  '30,32': N('A tablet half-sunk in crystal: "The Crossing joined seven cities. The Fracture kept the bridges and threw away the roads."'),
+  '14,28': N('Two soil sockets, gripped by roots at the same time, open the old garden door.'),
+  '6,29': N('The garden kept growing after the gardeners were gone. Its bloom is yours.'),
+  '50,30': N('A chart of stars nobody can see from here. It names fusions you have not tried yet.'),
+  '16,2': N('The Spire. Beyond it, people say, a village keeps what the Fracture forgets.'),
 };
 
 export function createCrossing(save: SaveData, from: 'grove' | 'refuge' | null): Area {
@@ -128,7 +128,7 @@ export function createCrossing(save: SaveData, from: 'grove' | 'refuge' | null):
 
   return {
     id: 'crossing',
-    name: 'Shattered Crossing',
+    name: N('Shattered Crossing'),
     music: 'crossing',
     world,
     start: { x: arrival.x, y: arrival.y },
@@ -148,13 +148,13 @@ function objectiveFor(w: World, enc: EncounterRun[], span: DriftSpan, fallen: Fa
   const done = (id: string) => enc.find((e) => e.def.id === id)!.state === 'done';
   const tx = p.x / TILE;
   const ty = p.y / TILE;
-  if (!done('c:moths')) return { text: 'Explore the ruins', ...T(32, 30) };
-  if (!done('c:court')) return { text: 'Cross the Sentinel Court', ...T(32, 19) };
+  if (!done('c:moths')) return { text: N('Explore the ruins'), ...T(32, 30) };
+  if (!done('c:court')) return { text: N('Cross the Sentinel Court'), ...T(32, 19) };
   const pastChannel = tx > 46.5 || ty < 9.5;
-  if (!pastChannel && !done('c:knight')) return span.bridged ? { text: 'Cross the span', ...T(45, 19) } : { text: 'Chain the drifting span', ...T(43, 19) };
-  if (!done('c:warden') && ty > 9.5) return { text: 'Face the Warden', ...T(54, 18) };
-  if (ty > 9.5 && tx > 46.5) return fallen.state === 'restored' ? { text: 'Cross before it falls again', ...T(53, 9) } : { text: 'Cross the fallen bridge', ...T(53, 13) };
-  if (!done('c:knight')) return { text: 'Face the Knight', ...T(19, 6) };
+  if (!pastChannel && !done('c:knight')) return span.bridged ? { text: N('Cross the span'), ...T(45, 19) } : { text: N('Chain the drifting span'), ...T(43, 19) };
+  if (!done('c:warden') && ty > 9.5) return { text: N('Face the Warden'), ...T(54, 18) };
+  if (ty > 9.5 && tx > 46.5) return fallen.state === 'restored' ? { text: N('Cross before it falls again'), ...T(53, 9) } : { text: N('Cross the fallen bridge'), ...T(53, 13) };
+  if (!done('c:knight')) return { text: N('Face the Knight'), ...T(19, 6) };
   return { text: N('The Spire is open: climb to the Refuge'), ...T(19, 1) };
 }
 
@@ -163,15 +163,15 @@ function crossingHint(w: World, span: DriftSpan, fallen: FallenSpan): string | n
   const tx = p.x / TILE;
   const ty = p.y / TILE;
   if (tx > 38 && tx < 44 && ty > 16 && ty < 22 && !span.bridged) {
-    if (!p.owned.has('anchor')) return 'The span drifts past the crossing. Something here could hold it still.';
-    if (p.slots[0] !== 'anchor') return 'Put Anchor first ({codex}), wait for the span to line up with the crossing, then chain it with {echo}.';
+    if (!p.owned.has('anchor')) return N('The span drifts past the crossing. Something here could hold it still.');
+    if (p.slots[0] !== 'anchor') return N('Put Anchor first ({codex}), wait for the span to line up with the crossing, then chain it with {echo}.');
   }
   if (tx > 50 && tx < 56 && ty > 12 && ty < 16 && fallen.state === 'fallen') {
-    if (p.slots[0] !== 'recall') return 'The bridge’s echo hangs over the void. Put Recall first ({codex}) and throw the disc through it.';
+    if (p.slots[0] !== 'recall') return N('The bridge’s echo hangs over the void. Put Recall first ({codex}) and throw the disc through it.');
   }
   if (tx > 9 && tx < 18 && ty > 27 && ty < 35) {
-    if (!p.owned.has('thorn')) return 'These soil sockets want roots. The grove’s old guardian grew them once.';
-    if (p.slots[0] !== 'thorn') return 'Put Thorn first and raise walls over both sockets before the first one withers.';
+    if (!p.owned.has('thorn')) return N('These soil sockets want roots. The grove’s old guardian grew them once.');
+    if (p.slots[0] !== 'thorn') return N('Put Thorn first and raise walls over both sockets before the first one withers.');
   }
   return null;
 }

@@ -1,4 +1,5 @@
 import { DT, TILE } from '../config/balance.ts';
+import { N } from '../i18n/mark.ts';
 import { newId, type Hit } from './Actor.ts';
 import { ECHOES } from './echo/data.ts';
 import type { EchoId } from './echo/types.ts';
@@ -66,7 +67,7 @@ export class Bramble extends Prop {
       world.sfx('tink', this.x, this.y);
       if (!this.warned) {
         this.warned = true;
-        world.events.push({ t: 'hint', text: 'Blades bounce off the brambles. Fire would clear them.' });
+        world.events.push({ t: 'hint', text: N('Blades bounce off the brambles. Fire would clear them.') });
       }
     }
   }
@@ -107,7 +108,7 @@ export class Boulder extends Prop {
     this.homeY = y;
     this.solid = true;
     this.hw = this.hh = 7;
-    this.prompt = 'Call the boulder back';
+    this.prompt = N('Call the boulder back');
   }
   /** A misplaced boulder can be recalled to where it started, so the puzzle can never soft-lock. */
   interact(world: World): void {
@@ -116,7 +117,7 @@ export class Boulder extends Prop {
     const free = world.isFree(this.homeX, this.homeY, this.hw) && this.clearOfActors(world, this.homeX, this.homeY);
     this.solid = true;
     if (!free) {
-      world.events.push({ t: 'hint', text: 'Step away from where the boulder started to call it back.' });
+      world.events.push({ t: 'hint', text: N('Step away from where the boulder started to call it back.') });
       return;
     }
     world.fx.push({ t: 'spawn', x: this.x, y: this.y });
@@ -132,7 +133,7 @@ export class Boulder extends Prop {
       if (hit.tags?.includes('blade')) {
         world.fx.push({ t: 'tink', x: this.x, y: this.y });
         world.sfx('tink', this.x, this.y);
-        world.events.push({ t: 'hint', text: 'Too heavy to move by hand.' });
+        world.events.push({ t: 'hint', text: N('Too heavy to move by hand.') });
       }
       return;
     }
@@ -283,7 +284,7 @@ export class Shrine extends Prop {
     this.hw = 7;
     this.hh = 5;
     this.interactable = true;
-    this.prompt = 'Take the echo';
+    this.prompt = N('Take the echo');
   }
   interact(world: World): void {
     if (this.spent) return;
@@ -340,7 +341,7 @@ export class Sign extends Prop {
     this.hw = 5;
     this.hh = 3;
     this.interactable = true;
-    this.prompt = 'Read';
+    this.prompt = N('Read');
   }
   interact(world: World): void {
     world.events.push({ t: 'hint', text: this.text });

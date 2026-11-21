@@ -1,4 +1,5 @@
 import { TILE } from '../config/balance.ts';
+import { N } from '../i18n/mark.ts';
 import type { SaveData } from '../game/save.ts';
 import { Boulder, Bramble, Gate, Lantern, Plate, PlateGroup, Shrine, Sign } from '../sim/props.ts';
 import { AreaExit, ResinPod } from '../sim/props2.ts';
@@ -34,9 +35,9 @@ export const GROVE_ENCOUNTERS: EncounterDef[] = [
 ];
 
 const SIGNS: Record<string, string> = {
-  '24,11': 'Carved in the stone: "We recorded the world so we would not forget it. Then the world began to replay itself."',
-  '49,33': 'A quiet pool. Somebody left a note: "Echoes fade if you never use them. Combine everything."',
-  '56,32': 'Beyond the roots sleeps the grove’s oldest guardian. Its bark drinks blades, but resin pods burn, and a burning pod brings it to its knees.',
+  '24,11': N('Carved in the stone: "We recorded the world so we would not forget it. Then the world began to replay itself."'),
+  '49,33': N('A quiet pool. Somebody left a note: "Echoes fade if you never use them. Combine everything."'),
+  '56,32': N('Beyond the roots sleeps the grove’s oldest guardian. Its bark drinks blades, but resin pods burn, and a burning pod brings it to its knees.'),
 };
 
 export function createGrove(save: SaveData, from: 'crossing' | null = null): Area {
@@ -125,7 +126,7 @@ export function createGrove(save: SaveData, from: 'crossing' | null = null): Are
 
   return {
     id: 'grove',
-    name: 'Whispering Grove',
+    name: N('Whispering Grove'),
     music: 'grove',
     world,
     start: { x: startM.x, y: startM.y },
@@ -156,27 +157,27 @@ function objectiveFor(w: World, enc: EncounterRun[], exit: { x: number; y: numbe
   const done = (id: string) => enc.find((e) => e.def.id === id)!.state === 'done';
   const brambles = w.props.some((pr) => pr instanceof Bramble);
   const gateOpen = (group: string) => w.props.some((pr) => pr instanceof PlateGroup && pr.group === group && pr.solved);
-  if (!p.owned.has('ember')) return { text: 'Follow the light north', ...T(9, 19) };
-  if (brambles) return { text: 'Burn through the brambles', ...T(15, 21) };
-  if (!done('meadow')) return { text: 'Clear the meadow', ...T(24, 21) };
+  if (!p.owned.has('ember')) return { text: N('Follow the light north'), ...T(9, 19) };
+  if (brambles) return { text: N('Burn through the brambles'), ...T(15, 21) };
+  if (!done('meadow')) return { text: N('Clear the meadow'), ...T(24, 21) };
   if (!done('hollow')) {
-    if (p.x < 34 * TILE) return { text: 'Cross the fracture', ...T(33, 20) };
-    return { text: 'Survive the hollow', ...T(44, 22) };
+    if (p.x < 34 * TILE) return { text: N('Cross the fracture'), ...T(33, 20) };
+    return { text: N('Survive the hollow'), ...T(44, 22) };
   }
-  if (!gateOpen('shrineGate')) return { text: 'Push the boulder onto the plate', ...T(44, 15) };
-  if (!p.owned.has('mirror')) return { text: 'Take the echo from the shrine', ...T(44, 9) };
-  if (!gateOpen('exitGate')) return { text: 'Hold both plates at once', ...T(44, 3) };
-  return { text: 'Head north to the Shattered Crossing', x: exit.x, y: exit.y };
+  if (!gateOpen('shrineGate')) return { text: N('Push the boulder onto the plate'), ...T(44, 15) };
+  if (!p.owned.has('mirror')) return { text: N('Take the echo from the shrine'), ...T(44, 9) };
+  if (!gateOpen('exitGate')) return { text: N('Hold both plates at once'), ...T(44, 3) };
+  return { text: N('Head north to the Shattered Crossing'), x: exit.x, y: exit.y };
 }
 
 function groveHint(w: World): string | null {
   const p = w.player;
   const obj = w.objective?.text;
   if (p.owned.has('blink') && p.slots[0] !== 'blink' && p.x > 28 * TILE && p.x < 32 * TILE && p.y > 16 * TILE && p.y < 24 * TILE && obj === 'Cross the fracture')
-    return '{swap} puts Blink first. Aim across the gap and press {echo}.';
+    return N('{swap} puts Blink first. Aim across the gap and press {echo}.');
   if (p.owned.has('pulse') && p.slots[0] !== 'pulse' && obj === 'Push the boulder onto the plate' && Math.abs(p.x - 44 * TILE) < 60 && p.y > 15 * TILE)
-    return 'Put Pulse first (open the codex with {codex}), stand below the boulder and cast.';
+    return N('Put Pulse first (open the codex with {codex}), stand below the boulder and cast.');
   if (p.owned.has('mirror') && obj === 'Hold both plates at once' && p.y < 6 * TILE && p.slots[0] !== 'mirror')
-    return 'Put Mirror first in the codex ({codex}): your double replays your last 4 seconds.';
+    return N('Put Mirror first in the codex ({codex}): your double replays your last 4 seconds.');
   return null;
 }

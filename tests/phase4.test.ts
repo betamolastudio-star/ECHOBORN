@@ -157,3 +157,16 @@ test('locale resolution: explicit choice, then CrazyGames, then browser, then En
   assert.equal(resolveLocale(null, 'fr-FR', 'es-ES'), 'en');
   assert.equal(resolveLocale(null, null, null), 'en');
 });
+
+test('localisation: every shown string has an Italian entry with the same placeholders', async () => {
+  const { sourceKeys, dataKeys } = await import('../tools/i18n-keys.ts');
+  const { catalogue } = await import('../src/i18n/index.ts');
+  const it = catalogue('it');
+  const keys = new Set([...sourceKeys(), ...dataKeys()]);
+  assert.ok(keys.size > 500, `found ${keys.size} strings`);
+  const missing = [...keys].filter((k) => !(k in it));
+  assert.deepEqual(missing, [], 'missing Italian entries');
+  const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  const broken = Object.entries(it).filter(([en, tr]) => ph(en) !== ph(tr));
+  assert.deepEqual(broken, [], 'placeholders must survive translation');
+});

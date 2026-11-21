@@ -1,4 +1,5 @@
 import { DT, TILE } from '../config/balance.ts';
+import { N } from '../i18n/mark.ts';
 import type { Hit } from './Actor.ts';
 import { Zone } from './echo/prims.ts';
 import { Hazard } from './hazards.ts';
@@ -43,7 +44,7 @@ export class DriftSpan extends Prop {
       world.sfx('solve', this.x, this.y);
       world.events.push({ t: 'puzzleSolved', id: 'c:drift' });
     } else {
-      world.events.push({ t: 'hint', text: 'The span stopped, but not in line with the crossing. Chain it when it lines up.' });
+      world.events.push({ t: 'hint', text: N('The span stopped, but not in line with the crossing. Chain it when it lines up.') });
     }
   }
 
@@ -116,7 +117,7 @@ export class FallenSpan extends Prop {
         world.fx.push({ t: 'fall', x: this.x, y: this.y });
         world.shake(4, 0.4);
         world.sfx('collapse', this.x, this.y);
-        world.events.push({ t: 'hint', text: 'The bridge fell into the void. Its echo still hangs where it stood.' });
+        world.events.push({ t: 'hint', text: N('The bridge fell into the void. Its echo still hangs where it stood.') });
       }
     } else if (this.state === 'restored') {
       this.restoreT -= DT;
@@ -188,7 +189,7 @@ export class Lever extends Prop {
     this.hw = 4;
     this.hh = 4;
     this.interactable = !pulled;
-    this.prompt = 'Pull the lever';
+    this.prompt = N('Pull the lever');
   }
   interact(world: World): void {
     if (this.pulled) return;

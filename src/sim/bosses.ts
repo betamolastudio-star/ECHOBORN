@@ -1,4 +1,5 @@
 import { DT } from '../config/balance.ts';
+import { N } from '../i18n/mark.ts';
 import { angleDiff, angleTo, dist } from '../core/math.ts';
 import type { Hit } from './Actor.ts';
 import { EnemyBomb } from './echo/effects.ts';
@@ -74,7 +75,7 @@ export class RootboundSentinel extends Boss {
   constructor(x: number, y: number) {
     super(x, y, 16, 110);
     this.knockResist = 1;
-    this.boss = 'The Rootbound Sentinel';
+    this.boss = N('The Rootbound Sentinel');
   }
 
   protected onSpawned(world: World): void {
@@ -96,7 +97,7 @@ export class RootboundSentinel extends Boss {
     this.exhausted = sec;
     this.enter('exhausted');
     world.sfx('thud', this.x, this.y);
-    world.events.push({ t: 'hint', text: 'Its heart is exposed: strike now!' });
+    world.events.push({ t: 'hint', text: N('Its heart is exposed: strike now!') });
   }
 
   protected think(world: World): void {
@@ -106,7 +107,7 @@ export class RootboundSentinel extends Boss {
     this.facing = angleTo(this.x, this.y, p.x, p.y);
     if (this.sweepCd > 0) this.sweepCd -= DT;
     if (this.exhausted > 0) this.exhausted -= DT;
-    this.checkPhase(world, () => world.events.push({ t: 'hint', text: 'The Rootbound Sentinel tears its roots free: they now race toward you in lines.' }));
+    this.checkPhase(world, () => world.events.push({ t: 'hint', text: N('The Rootbound Sentinel tears its roots free: they now race toward you in lines.') }));
     const quick = this.phase === 2 ? 0.7 : 1;
     switch (this.state) {
       case 'wake':
@@ -186,7 +187,7 @@ export class RootboundSentinel extends Boss {
   private overgrowth(world: World): void {
     this.enter('overgrowth');
     world.addEffect(new Hazard({ x: this.x, y: this.y, shape: { k: 'circle', r: 92 }, warn: 1.7, active: 0.2, dmg: 2, knock: 280, style: 'slam' }));
-    world.events.push({ t: 'hint', text: 'Overgrowth! Get out of the ring.' });
+    world.events.push({ t: 'hint', text: N('Overgrowth! Get out of the ring.') });
     world.sfx('bossCharge', this.x, this.y);
   }
 }
@@ -210,7 +211,7 @@ export class FracturedKnight extends Boss {
   constructor(x: number, y: number) {
     super(x, y, 10, 100);
     this.knockResist = 0.85;
-    this.boss = 'The Fractured Knight';
+    this.boss = N('The Fractured Knight');
   }
 
   protected onSpawned(world: World): void {
@@ -282,7 +283,7 @@ export class FracturedKnight extends Boss {
         this.setPose('vulnerable');
         if (this.stateT < DT * 1.5) {
           world.addEffect(new Hazard({ x: this.x, y: this.y, shape: { k: 'circle', r: 64 }, warn: 1, active: 0.15, dmg: 1, knock: 260, style: 'resonance' }));
-          world.events.push({ t: 'hint', text: 'The Knight shatters and remembers: every dash will now echo back the way it came.' });
+          world.events.push({ t: 'hint', text: N('The Knight shatters and remembers: every dash will now echo back the way it came.') });
         }
         if (this.stateT > 1.5) this.enter('stalk');
         break;

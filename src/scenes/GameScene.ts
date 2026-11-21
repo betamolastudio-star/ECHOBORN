@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { N } from '../i18n/mark.ts';
 import { DT, TILE } from '../config/balance.ts';
 import { lerp } from '../core/math.ts';
 import type { SavedArea } from '../game/save.ts';
@@ -155,6 +156,13 @@ export class GameScene extends Phaser.Scene {
     input.onAnyInput = () => tele.mark('firstInput');
     ui.onCodexClick = () => this.toggleCodex();
     ui.onPauseClick = () => this.togglePause();
+    ui.onLocaleChange = (l) => {
+      // every label is rebuilt in the new language: save, then reload where you are
+      save.settings.locale = l;
+      this.persist(true);
+      this.s.store.flush();
+      location.reload();
+    };
     ui.onModal = (open) => {
       tele.menuOpen(open);
       if (!open) this.menuOpen = false;
@@ -352,7 +360,7 @@ export class GameScene extends Phaser.Scene {
       }
       case 'castFailed':
         ui.denied();
-        if (e.reason === 'resonance') this.hintOnce('resonance', 'Not enough resonance. It refills over time, faster with every strike that lands.');
+        if (e.reason === 'resonance') this.hintOnce('resonance', N('Not enough resonance. It refills over time, faster with every strike that lands.'));
         break;
       case 'echoGained':
         tele.mark('firstEcho');
@@ -384,28 +392,28 @@ export class GameScene extends Phaser.Scene {
         save.checkpoint = { area: this.area.id as SavedArea, x: e.x, y: e.y };
         if (first) save.lanterns.push(e.id);
         this.persist(true);
-        if (first) this.hintOnce('lantern', 'Lantern lit. If you fall, you will wake here with full health.');
+        if (first) this.hintOnce('lantern', N('Lantern lit. If you fall, you will wake here with full health.'));
         break;
       }
       case 'puzzleSolved':
         if (!save.puzzles.includes(e.id)) save.puzzles.push(e.id);
         this.persist(true);
-        if (e.id === 'shrineGate') ui.hint('The barrier dissolves.', 2500);
+        if (e.id === 'shrineGate') ui.hint(N('The barrier dissolves.'), 2500);
         if (e.id === 'c:drift') tele.mark('anchorPuzzle');
         if (e.id === 'c:span') tele.mark('recallPuzzle');
-        if (e.id === 'c:roots') ui.hint('The roots grip both sockets. The garden door opens.', 3500);
-        if (e.id === 'c:shortcut') ui.hint('A shortcut to the Sentinel Court is open.', 3500);
+        if (e.id === 'c:roots') ui.hint(N('The roots grip both sockets. The garden door opens.'), 3500);
+        if (e.id === 'c:shortcut') ui.hint(N('A shortcut to the Sentinel Court is open.'), 3500);
         break;
       case 'hint':
         ui.hint(e.text, 5000);
         break;
       case 'encounterStart':
-        if (e.id === 'ember') this.hintOnce('combat', '{attack} to strike. {dodge} to dodge through attacks: red markers show where they land.', 7000);
-        if (e.id === 'meadow' && p.slots[0]) this.hintOnce('meadow', 'Skitterlings flash red before they lunge. Dodge, then strike back.', 6000);
-        if (e.id === 'hollow') this.hintOnce('hollow', 'Thudhorns charge in straight lines. Sidestep and let it slam into the rocks: a stunned Thudhorn takes extra damage.', 8000);
-        if (e.id === 'c:moths') this.hintOnce('moths', 'Phasemoths mark where they will reappear. Watch the ring, not the moth: hit it while it rests after its dive.', 8000);
-        if (e.id === 'c:court') this.hintOnce('court', 'Sentinels fire along the red line, then rest. Break line of sight behind walls, or stand where their shards cannot reach.', 8000);
-        if (e.id === 'c:warden') this.hintOnce('warden', 'The Warden learns. Hit it with the same family of echoes and it hardens against it.', 7000);
+        if (e.id === 'ember') this.hintOnce('combat', N('{attack} to strike. {dodge} to dodge through attacks: red markers show where they land.'), 7000);
+        if (e.id === 'meadow' && p.slots[0]) this.hintOnce('meadow', N('Skitterlings flash red before they lunge. Dodge, then strike back.'), 6000);
+        if (e.id === 'hollow') this.hintOnce('hollow', N('Thudhorns charge in straight lines. Sidestep and let it slam into the rocks: a stunned Thudhorn takes extra damage.'), 8000);
+        if (e.id === 'c:moths') this.hintOnce('moths', N('Phasemoths mark where they will reappear. Watch the ring, not the moth: hit it while it rests after its dive.'), 8000);
+        if (e.id === 'c:court') this.hintOnce('court', N('Sentinels fire along the red line, then rest. Break line of sight behind walls, or stand where their shards cannot reach.'), 8000);
+        if (e.id === 'c:warden') this.hintOnce('warden', N('The Warden learns. Hit it with the same family of echoes and it hardens against it.'), 7000);
         break;
       case 'encounterClear':
         if (!save.encounters.includes(e.id)) save.encounters.push(e.id);
@@ -443,7 +451,7 @@ export class GameScene extends Phaser.Scene {
           tele.mark('crossingComplete');
           this.queueBeat(async () => {
             const found = allFusions().filter((f) => save.fusions.includes(fusionId(f.carrier, f.infusion))).length;
-            await ui.complete({ title: 'The Crossing holds its breath', area: 'Shattered Crossing', time: save.stats.playTime, kills: save.stats.kills, deaths: save.stats.deaths, fusions: found, totalFusions: allFusions().length });
+            await ui.complete({ title: N('The Crossing holds its breath'), area: N('Shattered Crossing'), time: save.stats.playTime, kills: save.stats.kills, deaths: save.stats.deaths, fusions: found, totalFusions: allFusions().length });
           });
         }
         this.persist(true);
@@ -791,14 +799,14 @@ export class GameScene extends Phaser.Scene {
     save.slots = [p.slots[0], p.slots[1]];
     this.persist(true);
     const tips: Record<EchoId, string> = {
-      ember: '{echo} casts Ember. Those brambles look dry.',
-      blink: 'Order matters. {swap} puts Blink first: then {echo} steps toward your aim, even across fracture gaps.',
-      pulse: 'Pulse shoves heavy things. That boulder would fit the plate by the gate.',
-      mirror: 'With Mirror first, the faint trail shows what your double will replay. Wait on one plate, walk to the other, then cast.',
-      thorn: 'Thorn first raises a wall that enemies and crystal shots cannot pass. Roots also grip soil sockets.',
-      anchor: 'Anchor first fires a chain: it roots the first enemy it bites, and stops drifting stone dead.',
-      orbit: 'Orbit first gives you two cores that strike enemies and swat bombs and shards out of the air.',
-      recall: 'Recall first throws a disc that flies back along its own path. It also brings fallen things back for a while.',
+      ember: N('{echo} casts Ember. Those brambles look dry.'),
+      blink: N('Order matters. {swap} puts Blink first: then {echo} steps toward your aim, even across fracture gaps.'),
+      pulse: N('Pulse shoves heavy things. That boulder would fit the plate by the gate.'),
+      mirror: N('With Mirror first, the faint trail shows what your double will replay. Wait on one plate, walk to the other, then cast.'),
+      thorn: N('Thorn first raises a wall that enemies and crystal shots cannot pass. Roots also grip soil sockets.'),
+      anchor: N('Anchor first fires a chain: it roots the first enemy it bites, and stops drifting stone dead.'),
+      orbit: N('Orbit first gives you two cores that strike enemies and swat bombs and shards out of the air.'),
+      recall: N('Recall first throws a disc that flies back along its own path. It also brings fallen things back for a while.'),
     };
     ui.hint(tips[id], 9000);
   }
@@ -857,8 +865,8 @@ export class GameScene extends Phaser.Scene {
       this.s.save.intro = true;
       this.persist();
     }
-    if (at(2)) this.s.ui.hint('The Fracture is spreading. Follow the light north.', 5000);
-    if (at(6.5) && !this.moved) this.s.ui.hint('{move} to move.', 5000);
+    if (at(2)) this.s.ui.hint(N('The Fracture is spreading. Follow the light north.'), 5000);
+    if (at(6.5) && !this.moved) this.s.ui.hint(N('{move} to move.'), 5000);
     if (this.introT > 8) this.introT = -1;
   }
 
@@ -889,7 +897,7 @@ export class GameScene extends Phaser.Scene {
       });
       return;
     }
-    ui.fade(true, 'The echo fades...');
+    ui.fade(true, N('The echo fades...'));
     this.time.delayedCall(700, () => {
       const a = this.area;
       a.onPlayerDied();

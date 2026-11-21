@@ -9,7 +9,7 @@ import { Persistence } from './platform/Persistence.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { GameScene } from './scenes/GameScene.ts';
 import { UI } from './ui/UI.ts';
-import { resolveLocale, setLocale } from './i18n/index.ts';
+import { L, resolveLocale, setLocale } from './i18n/index.ts';
 import { settleAbandonedRun } from './game/meta.ts';
 
 /**
@@ -32,7 +32,11 @@ async function start(): Promise<void> {
   cg.loadingStart();
   const store = new Persistence(cg);
   const save = store.load();
-  setLocale(resolveLocale(save.settings.locale, cg.locale, navigator.language));
+  // ?lang=it forces a language for QA screenshots (debug builds only)
+  const forced = debug ? params.get('lang') : null;
+  setLocale(resolveLocale(forced ?? save.settings.locale, cg.locale, navigator.language));
+  const bootEl = document.getElementById('boot');
+  if (bootEl) bootEl.textContent = L('Gathering echoes...');
   // an expedition still marked active was left mid-run (closed tab, reload): it is abandoned, nothing is lost
   if (settleAbandonedRun(save)) {
     save.area = 'refuge';
@@ -77,5 +81,5 @@ async function start(): Promise<void> {
 start().catch((e) => {
   console.error(e);
   const boot = document.getElementById('boot');
-  if (boot) boot.textContent = 'Something went wrong while starting. Please reload the page.';
+  if (boot) boot.textContent = L('Something went wrong while starting. Please reload the page.');
 });

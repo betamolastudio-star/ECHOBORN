@@ -4,7 +4,8 @@ import { allFusions, ECHOES, fusionCost, fusionId, getFusion } from '../sim/echo
 import { UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { glyphUrl } from './glyphs.ts';
-import { L } from '../i18n/index.ts';
+import { N } from '../i18n/mark.ts';
+import { L, LOCALES, LOCALE_NAMES, getLocale, type Locale } from '../i18n/index.ts';
 
 export interface HudState {
   hp: number;
@@ -33,8 +34,9 @@ export interface CodexOpts {
   setSlots: (s: [EchoId | null, EchoId | null]) => void;
 }
 
-const ROLE_LABEL: Record<string, string> = { damage: 'Damage', control: 'Control', mobility: 'Mobility', defense: 'Defense', utility: 'Utility' };
-const CATEGORY_LABEL: Record<string, string> = { flame: 'Flame', force: 'Force', space: 'Space', time: 'Time' };
+const ROLE_LABEL: Record<string, string> = { damage: N('Damage'), control: N('Control'), mobility: N('Mobility'), defense: N('Defense'), utility: N('Utility') };
+const CATEGORY_LABEL: Record<string, string> = { flame: N('Flame'), force: N('Force'), space: N('Space'), time: N('Time') };
+const RARITY_LABEL: Record<string, string> = { common: N('common'), rare: N('rare'), mythic: N('mythic') };
 
 export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const el = document.createElement(tag);
@@ -49,17 +51,17 @@ const ICON_PAUSE = '<svg viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x=
 const ICON_BOOK = '<svg viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="1" y="1" width="6" height="6" fill="currentColor"/><rect x="2" y="2" width="4" height="1" fill="#1a2a35"/><rect x="2" y="4" width="3" height="1" fill="#1a2a35"/><rect x="1" y="6" width="6" height="1" fill="#a9bdb4"/></svg>';
 
 const ACTION_LABELS: Record<ActionName, string> = {
-  up: 'Move up',
-  down: 'Move down',
-  left: 'Move left',
-  right: 'Move right',
-  attack: 'Strike',
-  echo: 'Cast echo',
-  dodge: 'Dodge',
-  swap: 'Swap echo order',
-  interact: 'Interact',
-  codex: 'Codex',
-  pause: 'Pause',
+  up: N('Move up'),
+  down: N('Move down'),
+  left: N('Move left'),
+  right: N('Move right'),
+  attack: N('Strike'),
+  echo: N('Cast echo'),
+  dodge: N('Dodge'),
+  swap: N('Swap echo order'),
+  interact: N('Interact'),
+  codex: N('Codex'),
+  pause: N('Pause'),
 };
 
 export class UI {
@@ -96,6 +98,8 @@ export class UI {
   onModal: (open: boolean) => void = () => {};
   onCodexClick: () => void = () => {};
   onPauseClick: () => void = () => {};
+  /** Language picked in Settings (the game layer saves and reloads). */
+  onLocaleChange: (l: Locale) => void = () => {};
 
   constructor(root: HTMLElement, input: Input) {
     this.root = root;
@@ -103,9 +107,9 @@ export class UI {
     // vitals
     const vitals = h('div', 'vitals');
     this.beadWrap = h('div', 'beads');
-    this.beadWrap.setAttribute('aria-label', 'Health');
+    this.beadWrap.setAttribute('aria-label', L('Health'));
     this.thread = h('div', 'thread');
-    this.thread.setAttribute('aria-label', 'Resonance');
+    this.thread.setAttribute('aria-label', L('Resonance'));
     this.threadFill = h('i');
     this.threadCost = h('b');
     this.thread.append(this.threadFill, this.threadCost);
@@ -116,12 +120,12 @@ export class UI {
     // corner buttons (no fullscreen button: CrazyGames provides it)
     const corner = h('div', 'corner');
     const codexBtn = h('button', 'icon-btn', ICON_BOOK);
-    codexBtn.title = 'Codex';
-    codexBtn.setAttribute('aria-label', 'Open codex');
+    codexBtn.title = L('Codex');
+    codexBtn.setAttribute('aria-label', L('Open codex'));
     codexBtn.addEventListener('click', () => this.onCodexClick());
     const pauseBtn = h('button', 'icon-btn', ICON_PAUSE);
-    pauseBtn.title = 'Pause';
-    pauseBtn.setAttribute('aria-label', 'Pause');
+    pauseBtn.title = L('Pause');
+    pauseBtn.setAttribute('aria-label', L('Pause'));
     pauseBtn.addEventListener('click', () => this.onPauseClick());
     corner.append(codexBtn, pauseBtn);
     // resonator
@@ -154,15 +158,15 @@ export class UI {
   // ------------------------------------------------------------------ HUD
 
   hud(s: HudState): void {
-    const L = this.last;
-    if (L.maxHp !== s.maxHp) {
+    const M = this.last;
+    if (M.maxHp !== s.maxHp) {
       this.beadWrap.innerHTML = '';
       this.beads = Array.from({ length: s.maxHp }, () => this.beadWrap.appendChild(h('i', 'bead')));
-      L.maxHp = s.maxHp;
-      L.hp = -1;
+      M.maxHp = s.maxHp;
+      M.hp = -1;
     }
-    if (L.hp !== s.hp) {
-      const prev = typeof L.hp === 'number' ? L.hp : s.hp;
+    if (M.hp !== s.hp) {
+      const prev = typeof M.hp === 'number' ? M.hp : s.hp;
       this.beads.forEach((b, i) => {
         b.classList.toggle('empty', i >= s.hp);
         if (i >= s.hp && i < prev) {
@@ -171,70 +175,70 @@ export class UI {
           b.classList.add('lost');
         }
       });
-      L.hp = s.hp;
+      M.hp = s.hp;
     }
     const resPct = Math.round((s.res / s.resMax) * 100);
-    if (L.res !== resPct) {
+    if (M.res !== resPct) {
       this.threadFill.style.width = `${resPct}%`;
-      L.res = resPct;
+      M.res = resPct;
     }
     const costPct = Math.round((s.cost / s.resMax) * 100);
-    if (L.cost !== costPct) {
+    if (M.cost !== costPct) {
       this.threadCost.style.left = `${costPct}%`;
       this.threadCost.style.display = s.cost > 0 ? '' : 'none';
-      L.cost = costPct;
+      M.cost = costPct;
     }
     const short = s.res < s.cost;
-    if (L.short !== short) {
+    if (M.short !== short) {
       this.thread.classList.toggle('short', short);
-      L.short = short;
+      M.short = short;
     }
     const objText = s.objective ?? '';
-    if (L.obj !== objText) {
+    if (M.obj !== objText) {
       this.objective.textContent = objText;
       this.objective.style.opacity = objText ? '1' : '0';
       this.objective.classList.remove('fresh');
       void this.objective.offsetWidth;
       this.objective.classList.add('fresh');
-      L.obj = objText;
+      M.obj = objText;
     }
     const key = `${s.slots[0]}|${s.slots[1]}|${s.discovered}`;
-    if (L.slots !== key) {
+    if (M.slots !== key) {
       this.setSocket(this.sockA, s.slots[0]);
       this.setSocket(this.sockB, s.slots[1]);
       const [a, b] = s.slots;
       this.lens.style.setProperty('--ca', a ? ECHOES[a].color : '#444');
       this.lens.style.setProperty('--cb', b ? ECHOES[b].color : a ? ECHOES[a].color : '#444');
-      const name = a && b ? (s.discovered ? getFusion(a, b).name : 'Untried fusion') : a ? ECHOES[a].name : 'No echo';
+      const name = a && b ? (s.discovered ? L(getFusion(a, b).name) : L('Untried fusion')) : a ? L(ECHOES[a].name) : L('No echo');
       this.fusionName.innerHTML = `<span>${esc(name)}</span>${a ? `<span class="cost">${s.cost}</span>` : ''}`;
       this.fusionName.classList.toggle('untried', !s.discovered);
-      this.swapHint.innerHTML = a && b ? `<span class="chip">${esc(this.input.labelFor('swap'))}</span> swap order` : '';
+      this.swapHint.innerHTML = a && b ? `<span class="chip">${esc(this.input.labelFor('swap'))}</span> ${esc(L('swap order'))}` : '';
       this.resonator.style.visibility = a ? 'visible' : 'hidden';
-      L.slots = key;
+      M.slots = key;
     }
     const ready = s.cd <= 0 && !short && !!s.slots[0];
-    if (L.ready !== ready) {
+    if (M.ready !== ready) {
       this.resonator.classList.toggle('ready', ready);
-      L.ready = ready;
+      M.ready = ready;
     }
     const cd = Math.round(s.cd * 100);
-    if (L.cd !== cd) {
+    if (M.cd !== cd) {
       this.cdEl.style.setProperty('--cd', `${cd}%`);
-      L.cd = cd;
+      M.cd = cd;
     }
     const bossKey = s.boss ? `${s.boss.name}|${Math.ceil(s.boss.hp)}|${s.boss.phase}` : '';
-    if (L.boss !== bossKey) {
+    if (M.boss !== bossKey) {
       this.bossEl.classList.toggle('show', !!s.boss);
       if (s.boss) {
-        this.bossName.textContent = s.boss.name;
+        this.bossName.textContent = L(s.boss.name);
         this.bossFill.style.width = `${Math.max(0, (s.boss.hp / s.boss.max) * 100)}%`;
         this.bossEl.classList.toggle('phase2', s.boss.phase > 1);
       }
-      L.boss = bossKey;
+      M.boss = bossKey;
     }
-    if (this.interactBtn && L.interact !== s.canInteract) {
+    if (this.interactBtn && M.interact !== s.canInteract) {
       this.interactBtn.classList.toggle('show', s.canInteract);
-      L.interact = s.canInteract;
+      M.interact = s.canInteract;
     }
   }
 
@@ -243,7 +247,7 @@ export class UI {
     const img = el.querySelector('img')!;
     if (id) {
       img.src = glyphUrl(id);
-      img.alt = ECHOES[id].name;
+      img.alt = L(ECHOES[id].name);
     }
   }
 
@@ -258,19 +262,19 @@ export class UI {
     const t = this.touch;
     const chip = (s: string) => `<span class="chip">${esc(s)}</span>`;
     const map: Record<string, string> = {
-      move: t ? 'the left stick' : chip(this.input.movementLabel()),
-      attack: t ? 'the strike button' : `${chip('Click')}`,
-      echo: t ? 'the echo button' : `${chip('Right click')}`,
-      dodge: t ? 'the dodge button' : chip(this.input.labelFor('dodge')),
-      swap: t ? 'the swap button' : chip(this.input.labelFor('swap')),
-      interact: t ? 'the hand button' : chip(this.input.labelFor('interact')),
-      codex: t ? 'the book button' : chip(this.input.labelFor('codex')),
+      move: t ? L('the left stick') : chip(this.input.movementLabel()),
+      attack: t ? L('the strike button') : `${chip(L('Click'))}`,
+      echo: t ? L('the echo button') : `${chip(L('Right click'))}`,
+      dodge: t ? L('the dodge button') : chip(this.input.labelFor('dodge')),
+      swap: t ? L('the swap button') : chip(this.input.labelFor('swap')),
+      interact: t ? L('the hand button') : chip(this.input.labelFor('interact')),
+      codex: t ? L('the book button') : chip(this.input.labelFor('codex')),
     };
     return esc(text).replace(/\{(\w+)\}/g, (_, k: string) => map[k] ?? k);
   }
 
   hint(text: string, ms = 4500): void {
-    this.hintEl.innerHTML = this.controls(text);
+    this.hintEl.innerHTML = this.controls(L(text));
     this.hintEl.classList.add('show');
     clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => this.hintEl.classList.remove('show'), ms);
@@ -279,7 +283,7 @@ export class UI {
   /** Discreet discovery notice: never takes control away from the player. */
   discovery(a: EchoId, b: EchoId, found: number, total: number): void {
     const f = getFusion(a, b);
-    this.toastEl.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(a)}"><img class="glyph" alt="" src="${glyphUrl(b)}"><span><b>${esc(f.name)}</b><small>New fusion, ${found} of ${total}</small></span>`;
+    this.toastEl.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(a)}"><img class="glyph" alt="" src="${glyphUrl(b)}"><span><b>${esc(L(f.name))}</b><small>${esc(L('New fusion, {a} of {b}', { a: found, b: total }))}</small></span>`;
     this.toastEl.classList.remove('show');
     void this.toastEl.offsetWidth;
     this.toastEl.classList.add('show');
@@ -289,7 +293,7 @@ export class UI {
 
   /** Area name when entering a new region. */
   banner(name: string): void {
-    this.bannerEl.textContent = name;
+    this.bannerEl.textContent = L(name);
     this.bannerEl.classList.remove('show');
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('show');
@@ -299,7 +303,7 @@ export class UI {
     const u = UPGRADES[id];
     return new Promise((resolve) => {
       const card = h('div', 'panel card');
-      card.innerHTML = `<div class="rarity mythic">Permanent upgrade</div><h2>${esc(u.name)}</h2><p>${esc(u.text)}</p><div class="actions"><button class="btn">Keep it</button></div>`;
+      card.innerHTML = `<div class="rarity mythic">${esc(L('Permanent upgrade'))}</div><h2>${esc(L(u.name))}</h2><p>${esc(L(u.text))}</p><div class="actions"><button class="btn">${esc(L('Keep it'))}</button></div>`;
       const t0 = performance.now();
       const done = () => {
         if (performance.now() - t0 < 350) return;
@@ -316,7 +320,7 @@ export class UI {
   }
 
   fade(on: boolean, text = ''): void {
-    this.fadeEl.textContent = text;
+    this.fadeEl.textContent = text ? L(text) : '';
     this.fadeEl.classList.toggle('on', on);
   }
 
@@ -369,14 +373,14 @@ export class UI {
       const card = h('div', 'panel card');
       card.innerHTML = `
         <div class="row"><img class="big-glyph" alt="" src="${glyphUrl(id)}">
-          <div><div class="rarity ${info.rarity}">New echo, ${info.rarity}</div><h2>${esc(info.name)}</h2></div></div>
-        <p>${esc(info.lore)}</p>
+          <div><div class="rarity ${info.rarity}">${esc(L('New echo, {r}', { r: L(RARITY_LABEL[info.rarity]) }))}</div><h2>${esc(L(info.name))}</h2></div></div>
+        <p>${esc(L(info.lore))}</p>
         <dl class="role">
-          <dt>First</dt><dd>${esc(info.carrierText)}</dd>
-          <dt>Second</dt><dd>${esc(info.infusionText)}</dd>
-          <dt>World</dt><dd>${esc(info.worldText)}</dd>
+          <dt>${esc(L('First'))}</dt><dd>${esc(L(info.carrierText))}</dd>
+          <dt>${esc(L('Second'))}</dt><dd>${esc(L(info.infusionText))}</dd>
+          <dt>${esc(L('World'))}</dt><dd>${esc(L(info.worldText))}</dd>
         </dl>
-        <div class="actions"><button class="btn">Got it</button></div>`;
+        <div class="actions"><button class="btn">${esc(L('Got it'))}</button></div>`;
       const t0 = performance.now();
       const done = () => {
         if (performance.now() - t0 < 350) return;
@@ -402,12 +406,12 @@ export class UI {
           <div class="fused"><img src="${glyphUrl(a)}" alt=""><img src="${glyphUrl(b)}" alt=""></div>
         </div>
         <div class="reveal-name">
-          <div class="rarity mythic">Fusion discovered</div>
-          <h2>${esc(f.name)}</h2>
-          <p>${esc(f.text)}</p>
+          <div class="rarity mythic">${esc(L('Fusion discovered'))}</div>
+          <h2>${esc(L(f.name))}</h2>
+          <p>${esc(L(f.text))}</p>
         </div>
-        <div class="recipe">${esc(ECHOES[a].name)} first, ${esc(ECHOES[b].name)} second. ${this.controls('{swap}')} reverses them into a different power.</div>
-        <div class="actions"><button class="btn">Try it</button></div>`;
+        <div class="recipe">${this.controls(L('{a} first, {b} second. {swap} reverses them into a different power.', { a: L(ECHOES[a].name), b: L(ECHOES[b].name) }))}</div>
+        <div class="actions"><button class="btn">${esc(L('Try it'))}</button></div>`;
       const done = () => {
         close();
         resolve();
@@ -421,16 +425,16 @@ export class UI {
   askEquip(id: EchoId, slots: [EchoId | null, EchoId | null]): Promise<0 | 1 | null> {
     return new Promise((resolve) => {
       const card = h('div', 'panel card');
-      const name = (e: EchoId | null) => (e ? ECHOES[e].name : 'empty');
+      const name = (e: EchoId | null) => (e ? L(ECHOES[e].name) : L('empty'));
       card.innerHTML = `
-        <h2>Place ${esc(ECHOES[id].name)}</h2>
-        <p>Your Resonator holds two echoes. The first one decides the action, the second one changes it.</p>
+        <h2>${esc(L('Place {name}', { name: L(ECHOES[id].name) }))}</h2>
+        <p>${esc(L('Your Resonator holds two echoes. The first one decides the action, the second one changes it.'))}</p>
         <div class="row"></div>
-        <div class="actions"><button class="btn quiet" data-k="keep">Keep current pair</button></div>`;
+        <div class="actions"><button class="btn quiet" data-k="keep">${esc(L('Keep current pair'))}</button></div>`;
       const row = card.querySelector('.row')!;
       ([0, 1] as const).forEach((i) => {
         const b = h('button', 'socket-btn');
-        b.innerHTML = `${slots[i] ? `<img class="glyph" alt="" src="${glyphUrl(slots[i]!)}">` : ''} Replace ${i === 0 ? 'first' : 'second'} (${esc(name(slots[i]))})`;
+        b.innerHTML = `${slots[i] ? `<img class="glyph" alt="" src="${glyphUrl(slots[i]!)}">` : ''} ${esc(i === 0 ? L('Replace first ({name})', { name: name(slots[i]) }) : L('Replace second ({name})', { name: name(slots[i]) }))}`;
         b.addEventListener('click', () => {
           close();
           resolve(i);
@@ -457,7 +461,7 @@ export class UI {
       ([0, 1] as const).forEach((i) => {
         const b = h('button', `socket-btn${sel === i ? ' sel' : ''}`);
         const id = cur[i];
-        b.innerHTML = `${id ? `<img class="glyph" alt="" src="${glyphUrl(id)}">` : ''}<span>${i === 0 ? 'First' : 'Second'}<br><small>${id ? esc(ECHOES[id].name) : 'empty'}</small></span>`;
+        b.innerHTML = `${id ? `<img class="glyph" alt="" src="${glyphUrl(id)}">` : ''}<span>${esc(i === 0 ? L('First') : L('Second'))}<br><small>${id ? esc(L(ECHOES[id].name)) : esc(L('empty'))}</small></span>`;
         b.setAttribute('aria-pressed', String(sel === i));
         b.addEventListener('click', () => {
           sel = i;
@@ -471,8 +475,8 @@ export class UI {
         const have = o.owned.has(id);
         const b = h('button', `echo-tile${have ? '' : ' locked'}${focus === id ? ' focus' : ''}`);
         b.style.setProperty('--c', ECHOES[id].color);
-        b.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(id, !have)}"><span>${have ? esc(ECHOES[id].name) : '?'}</span>${cur[0] === id ? '<em>1</em>' : cur[1] === id ? '<em>2</em>' : ''}`;
-        b.setAttribute('aria-label', have ? `${ECHOES[id].name}: put in ${sel === 0 ? 'first' : 'second'} socket` : 'Unknown echo');
+        b.innerHTML = `<img class="glyph" alt="" src="${glyphUrl(id, !have)}"><span>${have ? esc(L(ECHOES[id].name)) : '?'}</span>${cur[0] === id ? '<em>1</em>' : cur[1] === id ? '<em>2</em>' : ''}`;
+        b.setAttribute('aria-label', have ? L(ECHOES[id].name) : L('Unknown echo'));
         if (have) {
           b.addEventListener('click', () => {
             const other = sel === 0 ? 1 : 0;
@@ -489,24 +493,24 @@ export class UI {
       if (focus) {
         const e = ECHOES[focus];
         const d = h('dl', 'role');
-        d.innerHTML = `<dt>First</dt><dd>${esc(e.carrierText)}</dd><dt>Second</dt><dd>${esc(e.infusionText)}</dd><dt>World</dt><dd>${esc(e.worldText)}</dd><dt>Family</dt><dd>${CATEGORY_LABEL[e.category]}, ${e.cost} resonance, ${e.cooldown}s</dd>`;
+        d.innerHTML = `<dt>${esc(L('First'))}</dt><dd>${esc(L(e.carrierText))}</dd><dt>${esc(L('Second'))}</dt><dd>${esc(L(e.infusionText))}</dd><dt>${esc(L('World'))}</dt><dd>${esc(L(e.worldText))}</dd><dt>${esc(L('Family'))}</dt><dd>${esc(L('{family}, {cost} resonance, {cd}s', { family: L(CATEGORY_LABEL[e.category]), cost: e.cost, cd: e.cooldown }))}</dd>`;
         left.append(d);
       }
       if (o.upgrades.length) {
         const up = h('div', 'upgrades');
-        up.innerHTML = o.upgrades.map((u) => `<span title="${esc(UPGRADES[u].text)}">${esc(UPGRADES[u].name)}</span>`).join('');
+        up.innerHTML = o.upgrades.map((u) => `<span title="${esc(L(UPGRADES[u].text))}">${esc(L(UPGRADES[u].name))}</span>`).join('');
         left.append(up);
       }
 
       // ---------- right: the 8x8 fusion matrix
       const right = h('div', 'codex-right');
       const found = allFusions().filter((f) => o.discovered.has(fusionId(f.carrier, f.infusion))).length;
-      right.innerHTML = `${o.title ? `<div class="rarity mythic forge-title">${esc(o.title)}</div>` : ''}<h3>Fusions <span class="count">${found} of ${allFusions().length}</span></h3><p class="matrix-help">Rows are the first echo, columns the second. Tap a pair to equip it.</p>`;
+      right.innerHTML = `${o.title ? `<div class="rarity mythic forge-title">${esc(o.title)}</div>` : ''}<h3>${esc(L('Fusions'))} <span class="count">${esc(L('{a} of {b}', { a: found, b: allFusions().length }))}</span></h3><p class="matrix-help">${esc(L('Rows are the first echo, columns the second. Tap a pair to equip it.'))}</p>`;
       const m = h('div', 'matrix');
       m.append(h('span', 'mh'));
-      for (const c of ALL_ECHOES) m.append(h('span', 'mh', `<img alt="${ECHOES[c].name}" src="${glyphUrl(c, !o.owned.has(c))}">`));
+      for (const c of ALL_ECHOES) m.append(h('span', 'mh', `<img alt="${esc(L(ECHOES[c].name))}" src="${glyphUrl(c, !o.owned.has(c))}">`));
       for (const r of ALL_ECHOES) {
-        m.append(h('span', 'mh', `<img alt="${ECHOES[r].name}" src="${glyphUrl(r, !o.owned.has(r))}">`));
+        m.append(h('span', 'mh', `<img alt="${esc(L(ECHOES[r].name))}" src="${glyphUrl(r, !o.owned.has(r))}">`));
         for (const c of ALL_ECHOES) {
           if (r === c) {
             m.append(h('span', 'cell self'));
@@ -519,7 +523,7 @@ export class UI {
           const cell = h('button', `cell${known ? ' known' : usable ? ' untried' : ' locked'}${on ? ' on' : ''}`);
           cell.style.setProperty('--ca', ECHOES[r].color);
           cell.style.setProperty('--cb', ECHOES[c].color);
-          cell.setAttribute('aria-label', `${ECHOES[r].name} then ${ECHOES[c].name}: ${known || o.revealNames ? getFusion(r, c).name : 'untried'}`);
+          cell.setAttribute('aria-label', `${L(ECHOES[r].name)} > ${L(ECHOES[c].name)}: ${known || o.revealNames ? L(getFusion(r, c).name) : L('untried')}`);
           if (!known && usable) cell.textContent = '?';
           if (usable) {
             cell.addEventListener('click', () => {
@@ -540,13 +544,13 @@ export class UI {
       if (ca && cb) {
         const f = getFusion(ca, cb);
         const known = o.discovered.has(fusionId(ca, cb));
-        const name = known || o.revealNames ? f.name : 'Untried fusion';
-        det.innerHTML = `<div class="pair"><img class="glyph" alt="" src="${glyphUrl(ca)}"><img class="glyph" alt="" src="${glyphUrl(cb)}"><b>${esc(name)}</b>${known ? `<span class="tag">${ROLE_LABEL[f.role]}</span>` : ''}</div><p>${known ? esc(f.text) : 'Cast it once to learn what it does.'}</p><small>${fusionCost(ca, cb, 0.5)} resonance, ${ECHOES[ca].cooldown}s cooldown</small>`;
-      } else det.innerHTML = '<p>Equip two echoes to forge a fusion.</p>';
+        const name = known || o.revealNames ? L(f.name) : L('Untried fusion');
+        det.innerHTML = `<div class="pair"><img class="glyph" alt="" src="${glyphUrl(ca)}"><img class="glyph" alt="" src="${glyphUrl(cb)}"><b>${esc(name)}</b>${known ? `<span class="tag">${esc(L(ROLE_LABEL[f.role]))}</span>` : ''}</div><p>${known ? esc(L(f.text)) : esc(L('Cast it once to learn what it does.'))}</p><small>${esc(L('{cost} resonance, {cd}s cooldown', { cost: fusionCost(ca, cb, 0.5), cd: ECHOES[ca].cooldown }))}</small>`;
+      } else det.innerHTML = `<p>${esc(L('Equip two echoes to forge a fusion.'))}</p>`;
       right.append(det);
       const close = h('div', 'actions');
       close.style.gridColumn = '1 / -1';
-      const cbtn = h('button', 'btn', 'Close');
+      const cbtn = h('button', 'btn', esc(L('Close')));
       cbtn.addEventListener('click', () => this.closeModal());
       close.append(cbtn);
       wrap.replaceChildren(left, right, close);
@@ -575,19 +579,25 @@ export class UI {
   settings(s: Settings, apply: (s: Settings) => void, reset: () => void, back: () => void): void {
     const card = h('div', 'panel settings');
     const render = () => {
-      card.innerHTML = `<h2 style="margin:0">Settings</h2>
-        <label class="setting"><span>Music</span><input type="range" min="0" max="100" value="${Math.round(s.music * 100)}" data-k="music"><span>${Math.round(s.music * 100)}</span></label>
-        <label class="setting"><span>Sound</span><input type="range" min="0" max="100" value="${Math.round(s.sfx * 100)}" data-k="sfx"><span>${Math.round(s.sfx * 100)}</span></label>
-        <label class="setting"><span>Screen shake</span><input type="checkbox" ${s.shake ? 'checked' : ''} data-k="shake" style="pointer-events:auto"><span></span></label>
-        <div><div style="margin-bottom:.3em">Controls <small style="color:var(--mist-dim)">(click a key to change it; mouse buttons always strike and cast)</small></div><div class="binds"></div></div>
-        <div class="actions" style="justify-content:space-between"><button class="btn quiet" data-k="reset">Erase progress</button><button class="btn" data-k="back">Back</button></div>`;
+      card.innerHTML = `<h2 style="margin:0">${esc(L('Settings'))}</h2>
+        <label class="setting"><span>${esc(L('Language'))}</span><select class="interactive" data-k="locale">${LOCALES.map((l) => `<option value="${l}" ${getLocale() === l ? 'selected' : ''}>${LOCALE_NAMES[l]}</option>`).join('')}</select><span></span></label>
+        <label class="setting"><span>${esc(L('Music'))}</span><input type="range" min="0" max="100" value="${Math.round(s.music * 100)}" data-k="music"><span>${Math.round(s.music * 100)}</span></label>
+        <label class="setting"><span>${esc(L('Sound'))}</span><input type="range" min="0" max="100" value="${Math.round(s.sfx * 100)}" data-k="sfx"><span>${Math.round(s.sfx * 100)}</span></label>
+        <label class="setting"><span>${esc(L('Screen shake'))}</span><input type="checkbox" ${s.shake ? 'checked' : ''} data-k="shake" style="pointer-events:auto"><span></span></label>
+        <div><div style="margin-bottom:.3em">${esc(L('Controls'))} <small style="color:var(--mist-dim)">${esc(L('(click a key to change it; mouse buttons always strike and cast)'))}</small></div><div class="binds"></div></div>
+        <div class="actions" style="justify-content:space-between"><button class="btn quiet" data-k="reset">${esc(L('Erase progress'))}</button><button class="btn" data-k="back">${esc(L('Back'))}</button></div>`;
+      card.querySelector<HTMLSelectElement>('[data-k=locale]')!.addEventListener('change', (e) => {
+        s.locale = (e.target as HTMLSelectElement).value as Locale;
+        apply(s);
+        this.onLocaleChange(s.locale);
+      });
       const binds = card.querySelector('.binds')!;
       for (const a of Object.keys(ACTION_LABELS) as ActionName[]) {
-        const lab = h('span', '', esc(ACTION_LABELS[a]));
+        const lab = h('span', '', esc(L(ACTION_LABELS[a])));
         const b = h('button', '', esc(s.bindings[a].map((c) => this.input.keyLabel(c)).join(' / ')));
         b.addEventListener('click', () => {
           b.classList.add('listening');
-          b.textContent = 'Press a key';
+          b.textContent = L('Press a key');
           this.input.captureNext = (code) => {
             if (code !== 'Escape') {
               // a key does one thing: an action that loses it inherits this action's old key (a swap), never nothing
@@ -622,7 +632,7 @@ export class UI {
       resetBtn.addEventListener('click', () => {
         if (!armed) {
           armed = true;
-          resetBtn.textContent = 'Click again to erase';
+          resetBtn.textContent = L('Click again to erase');
           return;
         }
         reset();
@@ -638,15 +648,15 @@ export class UI {
       const m = Math.floor(stats.time / 60);
       const s = Math.floor(stats.time % 60);
       const card = h('div', 'panel card');
-      card.innerHTML = `<div class="rarity mythic">${esc(stats.area)}</div><h2>${esc(stats.title)}</h2>
+      card.innerHTML = `<div class="rarity mythic">${esc(L(stats.area))}</div><h2>${esc(L(stats.title))}</h2>
         <dl class="role">
-          <dt>Time</dt><dd>${m}m ${String(s).padStart(2, '0')}s</dd>
-          <dt>Fusions</dt><dd>${stats.fusions} of ${stats.totalFusions} discovered</dd>
-          <dt>Defeated</dt><dd>${stats.kills} creatures</dd>
-          <dt>Falls</dt><dd>${stats.deaths}</dd>
+          <dt>${esc(L('Time'))}</dt><dd>${m}m ${String(s).padStart(2, '0')}s</dd>
+          <dt>${esc(L('Fusions'))}</dt><dd>${esc(L('{a} of {b} discovered', { a: stats.fusions, b: stats.totalFusions }))}</dd>
+          <dt>${esc(L('Defeated'))}</dt><dd>${esc(L('{n} creatures', { n: stats.kills }))}</dd>
+          <dt>${esc(L('Falls'))}</dt><dd>${stats.deaths}</dd>
         </dl>
-        <p>The Spire beyond the Knight opens with the next expedition. Until then, both regions are yours: every fusion you have not cast yet is still out there, and the Codex shows where.</p>
-        <div class="actions"><button class="btn">Keep exploring</button></div>`;
+        <p>${esc(L('The Spire beyond the Knight is open. Climb it: a village waits at the top, with a forge, a table of expeditions and a crystal that remembers.'))}</p>
+        <div class="actions"><button class="btn">${esc(L('Onward'))}</button></div>`;
       const close = this.open(card, (e) => this.confirmKeys(e) && done());
       const done = () => {
         close();
@@ -725,9 +735,9 @@ export class UI {
       b.addEventListener('pointerleave', up);
       return b;
     };
-    const echoBtn = btn('echo', 'Echo', 'echo');
-    this.interactBtn = btn('interact', 'Use', 'interact');
-    wrap.append(zone, btn('attack', 'Strike', 'attack', true), echoBtn, btn('dodge', 'Dodge', 'dodge'), btn('swap', '⇄', 'swap'), this.interactBtn);
+    const echoBtn = btn('echo', L('Echo'), 'echo');
+    this.interactBtn = btn('interact', L('Use'), 'interact');
+    wrap.append(zone, btn('attack', L('Strike'), 'attack', true), echoBtn, btn('dodge', L('Dodge'), 'dodge'), btn('swap', '⇄', 'swap'), this.interactBtn);
     this.root.prepend(wrap);
   }
 }

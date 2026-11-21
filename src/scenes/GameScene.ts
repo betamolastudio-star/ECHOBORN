@@ -15,7 +15,8 @@ import { L } from '../i18n/index.ts';
 import { buyUnlock, dailyPlan, dateKey, stacksOpen } from '../game/meta.ts';
 import { ALL_MODES, type ModeId } from '../game/save.ts';
 import { makePlan, tableSeed, type ExpeditionPlan } from '../world/expedition/plan.ts';
-import { archive, confirm, expeditionTable, heartShop, say } from '../ui/RefugeUI.ts';
+import { archive, confirm, expeditionTable, heartShop, say, storyPages } from '../ui/RefugeUI.ts';
+import { createStacks } from '../world/stacks.ts';
 import { ENEMY_FACTORY } from '../sim/enemies.ts';
 import { createExpedition, type ExpeditionArea } from '../world/expedition/expedition.ts';
 import { completeChallenge, completeRun, failRun, MODES, BOSS_SHARDS, claim, canBuy, UNLOCKS, CHALLENGES, type RunSummary } from '../game/meta.ts';
@@ -34,6 +35,8 @@ export interface SceneData {
   /** The expedition to build (area 'expedition'). */
   plan?: ExpeditionPlan;
   runId?: number;
+  /** Play the Heart Crystal mending (after the Archivist falls for the first time). */
+  ending?: boolean;
 }
 
 let visibilityHooked = false;
@@ -47,9 +50,10 @@ export function createArea(id: AreaId, s: Services, from: AreaId | null, data: S
       const plan = data.plan ?? makePlan((s.params.get('mode') as ModeId) || 'hunt', Number(s.params.get('seed') ?? 1));
       return createExpedition(s.save, plan, data.runId ?? 0);
     }
-    case 'refuge':
     case 'stacks':
-      return createRefuge(s.save);
+      return createStacks(s.save);
+    case 'refuge':
+      return createRefuge(s.save, from);
     default:
       return createGrove(s.save, from === 'crossing' ? 'crossing' : null);
   }
@@ -110,7 +114,8 @@ export class GameScene extends Phaser.Scene {
     save.area = areaId === 'expedition' ? 'refuge' : areaId;
     this.area = createArea(areaId, this.s, data.from ?? null, data);
     const world = this.area.world;
-    if (areaId === 'refuge' || areaId === 'stacks') enableResidue(world);
+    if (areaId === 'refuge') enableResidue(world);
+    if (areaId === 'stacks') tele.mark('stacksEnter');
 
     if (debug) {
       // QA shortcuts: ?debug=1&echoes=ember,blink&at=40,20&area=crossing
@@ -122,7 +127,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const shattered = areaId === 'expedition' && (this.area as ExpeditionArea).plan.env === 'shattered';
-    this.view = new WorldRenderer(this, world, audio, areaId, areaId === 'crossing' || shattered ? 'crossing' : 'grove');
+    this.view = new WorldRenderer(this, world, audio, areaId, areaId === 'crossing' || areaId === 'stacks' || shattered ? 'crossing' : 'grove');
     this.view.heartMend = save.story.archivist ? 1 : save.keys.length / 6;
     this.view.setScarf(save.cosmetic);
     this.view.shakeEnabled = save.settings.shake;
@@ -190,6 +195,12 @@ export class GameScene extends Phaser.Scene {
         ui.hint(L(MODES[ex.plan.mode].objective) + ' ' + L('You have one second chance: the first fall sends you back to the room’s door.'), 7000);
         if (ex.plan.mode === 'surge' && ex.layout.surgeStart) ui.hint(L('Borrowed pair: {a} then {b}. Your own echoes wait at home.', { a: L(ECHOES[ex.layout.surgeStart[0] as EchoId].name), b: L(ECHOES[ex.layout.surgeStart[1] as EchoId].name) }), 6000);
       });
+    }
+    if (areaId === 'refuge' && data.ending) {
+      world.player.respawn(25 * TILE + 8, 23 * TILE + 8, world);
+      this.camX = world.player.x;
+      this.camY = world.player.y - 20;
+      this.queueBeat(() => this.mendingSequence());
     }
     if (areaId === 'refuge' && !save.story.refuge) {
       save.story.refuge = true;
@@ -406,7 +417,11 @@ export class GameScene extends Phaser.Scene {
         this.persist(true);
         break;
       case 'bossPhase':
-        tele.mark(e.id === 'knight' ? 'knightPhase2' : 'rootboundPhase2');
+        if (e.id === 'archivist2') {
+          tele.mark('archivistPhase2');
+          ui.hint(L('The library tilts. Time thickens in places: step around the slow fields.'), 5000);
+        } else if (e.id === 'archivist3') tele.mark('archivistPhase3');
+        else tele.mark(e.id === 'knight' ? 'knightPhase2' : 'rootboundPhase2');
         break;
       case 'bossDefeated':
         if (!save.bosses.includes(e.id)) save.bosses.push(e.id);
@@ -419,6 +434,10 @@ export class GameScene extends Phaser.Scene {
         else if (e.id === 'rootbound') tele.mark('rootboundDefeated');
         cg.happytime();
         this.view.victoryPose();
+        if (e.id === 'archivist') {
+          tele.mark('archivistDefeated');
+          this.queueBeat(() => this.archivistDefeated());
+        }
         if (e.id === 'knight') {
           save.crossingDone = true;
           tele.mark('crossingComplete');
@@ -449,6 +468,14 @@ export class GameScene extends Phaser.Scene {
         this.persist(true);
         break;
       }
+      case 'archivistRec':
+        this.hintOnce('rec', L('It is recording you. What you do now, it will do back. Its sigil glows gold: whatever lands there will hit it instead.'), 8000);
+        break;
+      case 'archivistBacklash':
+        tele.mark('archivistBacklash');
+        if (completeChallenge(save, 'backlash')) ui.hint(L('Mastery: {name}', { name: L('Turned Pages') }), 3000);
+        else this.hintOnce('backlash', L('Echo Backlash! Its own replay staggers it.'), 3000);
+        break;
       case 'residueLeft':
         tele.mark('firstResidue');
         if (e.kind === 'rift') this.hintOnce('residue-rift', L('Blink left a rift behind. Step into it to warp to where you landed. Enemies can use it too.'), 6500);
@@ -638,6 +665,73 @@ export class GameScene extends Phaser.Scene {
     }).then(() => this.leaveTo('refuge'));
   }
 
+  /** The Archivist falls: the story, the reward (once), then home to watch the Heart mend. */
+  private async archivistDefeated(): Promise<void> {
+    const { save, ui } = this.s;
+    const first = !save.story.archivist;
+    if (first) {
+      save.story.archivist = true;
+      claim(save, 'boss:archivist', BOSS_SHARDS.archivist);
+      this.persist(true);
+      await storyPages(
+        ui,
+        [
+          { kicker: L('The Archivist'), title: L('The last page'), text: L('The Archivist was never a monster. It was the Refuge’s first keeper, asked to remember everything so that nothing would ever be lost.') },
+          { kicker: L('The Archivist'), title: L('What it kept'), text: L('When the Fracture came, it kept remembering. Then the memories began to replay the world, and the keeper became the thing it kept.') },
+          { kicker: L('The Archivist'), title: L('Your name'), text: L('Its final page holds your name, and a map. The Fracture is not closed. But now the Heart remembers too, and it remembers you.') },
+        ],
+        L('Return to the Refuge'),
+      );
+      this.leaveTo('refuge', { ending: true } as { plan?: ExpeditionPlan; runId?: number; ending?: boolean });
+    } else {
+      await storyPages(ui, [{ kicker: L('The Archivist'), title: L('Read again'), text: L('The pages settle. It will be waiting, as it always is.') }], L('Return to the Refuge'));
+      this.leaveTo('refuge');
+    }
+  }
+
+  /** In the Refuge: shards fly home and the Heart Crystal mends, then the new mode is announced. */
+  private async mendingSequence(): Promise<void> {
+    const { ui, save, audio, tele } = this.s;
+    const w = this.area.world;
+    const heart = { x: 25 * 16 + 8, y: 20 * 16 + 8 };
+    this.camX = heart.x;
+    this.camY = heart.y;
+    const from = this.view.heartMend;
+    audio.play('unlock');
+    await new Promise<void>((done) => {
+      let t = 0;
+      const ev = this.time.addEvent({
+        delay: 50,
+        loop: true,
+        callback: () => {
+          t += 0.05;
+          this.view.heartMend = from + (1 - from) * Math.min(1, t / 3);
+          if (Math.floor(t * 20) % 4 === 0) {
+            const a = Math.random() * Math.PI * 2;
+            w.fx.push({ t: 'blink', x0: heart.x + Math.cos(a) * 160, y0: heart.y + Math.sin(a) * 100, x1: heart.x, y1: heart.y - 30 });
+          }
+          if (t >= 3.4) {
+            ev.remove();
+            w.fx.push({ t: 'upgrade', x: heart.x, y: heart.y - 30 });
+            w.shake(4, 0.4);
+            done();
+          }
+        },
+      });
+    });
+    save.story.ending = true;
+    tele.mark('endingSeen');
+    this.persist(true);
+    await storyPages(
+      ui,
+      [
+        { kicker: L('The Hollow Refuge'), title: L('The Heart mends'), text: L('Shards of every action the Archivist kept find their way home. The crack through the Heart closes, almost.') },
+        { kicker: L('New'), title: L('Fractured Expeditions'), text: L('The Expedition Table now offers Fractured Expeditions: tougher foes, elites everywhere, better rewards. The Archivist’s scarf waits at the Heart. +{n} Memory Shards.', { n: BOSS_SHARDS.archivist }) },
+      ],
+      L('Continue'),
+    );
+  }
+
   /** One to three concrete reasons to keep playing, shown on the results screen. */
   private nextGoals(): string[] {
     const { save } = this.s;
@@ -654,7 +748,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Short, non-narrative transition: fade, save, rebuild the scene in the next area. */
-  private leaveTo(to: AreaId, extra: { plan?: ExpeditionPlan; runId?: number } = {}): void {
+  private leaveTo(to: AreaId, extra: { plan?: ExpeditionPlan; runId?: number; ending?: boolean } = {}): void {
     if (this.leaving) return;
     const { save, ui, tele, cg } = this.s;
     this.leaving = true;

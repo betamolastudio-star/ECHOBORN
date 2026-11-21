@@ -124,12 +124,14 @@ export function villagerLine(who: string, save: SaveData): string {
   return '...';
 }
 
-export function createRefuge(save: SaveData): Area {
+export function createRefuge(save: SaveData, from: string | null = null): Area {
   const map = new TileMap(buildRefugeRows());
   const marker = (ch: string) => map.markers.find((q) => q.ch === ch)!;
   const arrival = marker('n');
   const cp = save.checkpoint && save.checkpoint.area === 'refuge' ? save.checkpoint : null;
-  const start = cp ?? { x: arrival.x, y: arrival.y };
+  const T0 = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
+  // where you appear depends on where you come from: the stair, the table, the gate
+  const start = from === 'expedition' ? T0(39, 18) : from === 'stacks' ? T0(25, 8) : from === 'crossing' ? { x: arrival.x, y: arrival.y } : (cp ?? { x: arrival.x, y: arrival.y });
   const world = new World(map, start.x, start.y, 777);
   applyLoadout(world, save);
   const T = (tx: number, ty: number) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });

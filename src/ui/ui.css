@@ -1365,3 +1365,49 @@ button.btn:disabled {
   cursor: default;
   filter: grayscale(0.4);
 }
+.card.story p {
+  color: var(--mist);
+  line-height: 1.5;
+}
+.story-dots {
+  display: flex;
+  gap: 0.35em;
+}
+.story-dots span {
+  width: 0.5em;
+  height: 0.5em;
+  background: var(--ink-3);
+}
+.story-dots span.on {
+  background: var(--gold);
+}
+.reward-lines {
+  display: grid;
+  gap: 0.15em;
+  font-size: 0.9em;
+}
+.reward-lines div {
+  display: flex;
+  justify-content: space-between;
+  color: var(--mist-dim);
+}
+.reward-lines b {
+  color: var(--rift);
+}
+.reward-lines .total {
+  border-top: 1px solid var(--ink-3);
+  padding-top: 0.2em;
+  color: var(--mist);
+}
+.key-line {
+  color: var(--gold) !important;
+}
+.next ul {
+  margin: 0.2em 0 0;
+  padding-left: 1.2em;
+  color: var(--mist-dim);
+  font-size: 0.9em;
+}
+.chart.mod b {
+  font-size: 1.05em;
+}

@@ -226,3 +226,27 @@ export function confirm(ui: UI, title: string, text: string, yes: string, no: st
 export function say(ui: UI, text: string): void {
   ui.hint(text, Math.min(9000, 2500 + text.length * 45));
 }
+
+/** Story pages shown one after another (the ending). Resolves after the last one. */
+export function storyPages(ui: UI, pages: { kicker: string; title: string; text: string }[], last: string): Promise<void> {
+  return new Promise((resolve) => {
+    let i = 0;
+    const card = h('div', 'panel card story');
+    const close = ui.open(card, (e) => ui.confirmKeys(e) && next());
+    const render = () => {
+      const p = pages[i];
+      card.innerHTML = `<div class="rarity mythic">${esc(p.kicker)}</div><h2>${esc(p.title)}</h2><p>${esc(p.text)}</p>
+        <div class="story-dots">${pages.map((_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="actions"><button class="btn">${esc(i === pages.length - 1 ? last : L('Continue'))}</button></div>`;
+      card.querySelector('button')!.addEventListener('click', next);
+    };
+    const next = () => {
+      i++;
+      if (i >= pages.length) {
+        close();
+        resolve();
+      } else render();
+    };
+    render();
+  });
+}

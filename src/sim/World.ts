@@ -43,6 +43,7 @@ export type Fx =
   | { t: 'fall'; x: number; y: number }
   | { t: 'bossIntro'; name: string }
   | { t: 'upgrade'; x: number; y: number }
+  | { t: 'erasure'; x: number; y: number }
   | { t: 'residue'; x: number; y: number; kind: string; ev: 'spawn' | 'fix' | 'burst' | 'carry' | 'drop' | 'eaten' }
   | { t: 'shake'; amount: number; dur: number }
   | { t: 'sfx'; id: string; x?: number; y?: number };
@@ -71,6 +72,8 @@ export type GameEvent =
   | { t: 'talk'; id: string }
   | { t: 'secretFound' }
   | { t: 'fragment' }
+  | { t: 'archivistRec' }
+  | { t: 'archivistBacklash' }
   | { t: 'runExit' }
   | { t: 'residueLeft'; kind: string };
 

@@ -6,6 +6,7 @@ import { buildFx } from '../art/fx.ts';
 import { buildHeroAtlas } from '../art/hero.ts';
 import { buildProps } from '../art/props.ts';
 import { buildRefuge } from '../art/refuge.ts';
+import { buildArchivist } from '../art/archivist.ts';
 import { PAL } from '../art/palette.ts';
 import { paintTallGrass, paintTree, paintWaterShimmer } from '../art/world.ts';
 
@@ -80,6 +81,8 @@ export function registerTextures(scene: Phaser.Scene): void {
   addSheet(scene, 'fx', fx.canvas, fx.frames);
   const fx2 = buildFx2();
   addSheet(scene, 'fx2', fx2.canvas, fx2.frames);
+  const arch = buildArchivist();
+  addSheet(scene, 'archivist', arch.canvas, arch.frames);
   const refuge = buildRefuge();
   addSheet(scene, 'refuge', refuge.canvas, refuge.frames);
   for (let v = 0; v < 2; v++) {

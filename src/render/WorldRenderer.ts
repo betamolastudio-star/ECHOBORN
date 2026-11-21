@@ -18,6 +18,7 @@ import { Building, Station, TrainingDummy, Villager } from '../sim/refuge.ts';
 import { CrackedWall, Residue, ResidueSocket } from '../sim/residue.ts';
 import { Altar, RunPortal } from '../sim/runProps.ts';
 import { ELITE_TINT, type EliteTrait } from '../sim/elite.ts';
+import { Archivist, Erasure, HostileEcho, TemporalCopy, TimeField } from '../sim/archivist.ts';
 import { addSheet } from './textures.ts';
 
 const D_GROUND = -100000;
@@ -34,9 +35,10 @@ const ENEMY_POSES: Record<string, string[]> = {
   sentinel: ['idle0', 'idle1', 'windup', 'lunge', 'hurt', 'vulnerable', 'spawn'],
   rootbound: ['idle0', 'idle1', 'windup', 'lunge', 'exhausted', 'hurt', 'spawn'],
   knight: ['idle0', 'idle1', 'walk0', 'walk1', 'windup', 'lunge', 'dash', 'vulnerable', 'hurt', 'spawn'],
+  archivist: ['idle0', 'idle1', 'cast', 'attack', 'hurt', 'spawn'],
 };
 const VILLAGER_SPRITE: Record<string, string> = { smith: 'Smith', carto: 'Carto', scribe: 'Scribe', kid: 'Kid' };
-const SHADOW: Record<string, string> = { thudhorn: 'fx_shadowL', rootbound: 'fx_shadowL', knight: 'fx_shadowL', warden: 'fx_shadowM', sentinel: 'fx_shadowM' };
+const SHADOW: Record<string, string> = { archivist: 'fx_shadowL', thudhorn: 'fx_shadowL', rootbound: 'fx_shadowL', knight: 'fx_shadowL', warden: 'fx_shadowM', sentinel: 'fx_shadowM' };
 const CATEGORY_TINT: Record<string, number> = { flame: 0xf2a65a, force: 0x63d2c0, space: 0x7fd8ff, time: 0xc7a4ff };
 const HAZARD_TINT: Record<string, number> = { roots: 0xd0603a, beam: 0xa98cff, slash: 0xff4a4a, scar: 0xff6ad0, slam: 0xff7a3a, resonance: 0x63d2c0 };
 const MAX_TRANSIENTS = 140;
@@ -290,6 +292,19 @@ export class WorldRenderer {
         this.syncDummy(e, v);
         continue;
       }
+      if (e instanceof TemporalCopy) {
+        if (!v) {
+          v = this.makeActorView('hero', 'down_idle0', 'fx_shadowS');
+          v.sprite.setTint(0xff5a7a);
+          this.enemyViews.set(e.id, v);
+        }
+        v.sprite.setPosition(Math.round(e.x), Math.round(e.y) + 3).setDepth(e.y).setFrame(heroFrame(e.facing, e.pose2, this.time, 0)).setAlpha(e.dead ? 1 - e.deathT * 2 : 0.85);
+        if (e.flash > 0) v.sprite.setTintFill(0xffffff);
+        else v.sprite.setTint(0xff5a7a);
+        v.shadow.setPosition(Math.round(e.x), Math.round(e.y) + 1);
+        this.gGround.lineStyle(1, 0xff5a7a, 0.5).strokeEllipse(e.x, e.y + 2, 18, 8);
+        continue;
+      }
       if (!v) {
         v = this.makeActorView(e.kind, `${e.kind}_right_spawn`, SHADOW[e.kind] ?? 'fx_shadowM');
         if (e.kind === 'rootbound') v.shadow.setScale(2.2, 1.8);
@@ -306,6 +321,7 @@ export class WorldRenderer {
         if (e.eliteShield > 0) this.gTop.lineStyle(1, 0xe8cf7e, 0.8).strokeCircle(x, y - e.r, e.r + 6);
       }
       if (e instanceof EchoWarden) this.syncHalo(e, x, y);
+      if (e instanceof Archivist && !e.dead) this.drawArchivist(e, x, y);
       v.shadow.setPosition(Math.round(x), Math.round(y) + 1);
       v.sprite.setFrame(enemyFrame(e));
       if (e.dead) {
@@ -348,6 +364,43 @@ export class WorldRenderer {
       this.gTop.fillStyle(0x1a2a35, 0.8).fillRect(Math.round(e.x) - 13, Math.round(e.y) - 28, 26, 4);
       this.gTop.fillStyle(0xe8cf7e, 1).fillRect(Math.round(e.x) - 12, Math.round(e.y) - 27, w, 2);
     }
+  }
+
+  /** The Archivist's pages, its recording, the sigil it will stand on, the channel and the alcoves. */
+  private drawArchivist(b: Archivist, x: number, y: number): void {
+    const g = this.gTop;
+    // a violet aura behind it, so its silhouette reads against any floor
+    this.gGround.fillStyle(0x7a52d6, 0.16 + Math.sin(this.time * 2) * 0.04).fillEllipse(x, y - 22, 46, 64);
+    this.gGround.fillStyle(0xa98cff, 0.1).fillEllipse(x, y - 22, 30, 48);
+    // pages and shards orbiting it
+    for (let i = 0; i < 7; i++) {
+      const a = this.time * (0.8 + (i % 3) * 0.2) + (i * Math.PI * 2) / 7;
+      const px = Math.round(x + Math.cos(a) * 22);
+      const py = Math.round(y - 26 + Math.sin(a) * 9);
+      g.fillStyle(i % 2 ? 0xe9d8a6 : 0xa98cff, 0.9).fillRect(px, py, i % 2 ? 3 : 2, i % 2 ? 2 : 3);
+    }
+    const p = this.world.player;
+    if (b.recording) {
+      // REC: a red frame around the player and a blinking dot
+      const on = Math.floor(this.time * 3) % 2 === 0;
+      g.lineStyle(1, 0xff4a5a, 0.9).strokeRect(Math.round(p.x) - 9, Math.round(p.y) - 22, 18, 26);
+      if (on) g.fillStyle(0xff4a5a, 1).fillCircle(Math.round(p.x) + 11, Math.round(p.y) - 24, 2);
+      g.lineStyle(2, 0xff4a5a, 0.8).beginPath().arc(x, y - 44, 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.recP).strokePath();
+    }
+    if (b.sigil) {
+      const s = b.sigil;
+      const r = 14 + Math.sin(this.time * 4) * 1.5;
+      this.gGround.fillStyle(0xe8cf7e, 0.16).fillEllipse(s.x, s.y, r * 2.4, r * 1.3);
+      this.gGround.lineStyle(1, 0xe8cf7e, 0.95).strokeEllipse(s.x, s.y, r * 2.4, r * 1.3);
+      for (let i = 0; i < 6; i++) {
+        const a = this.time + (i * Math.PI) / 3;
+        this.gGround.fillStyle(0xfff0b0, 1).fillRect(Math.round(s.x + Math.cos(a) * r * 1.2), Math.round(s.y + Math.sin(a) * r * 0.65), 1, 1);
+      }
+    }
+    if (b.channelP > 0) {
+      g.lineStyle(2, 0xffffff, 0.85).beginPath().arc(x, y - 30, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.channelP).strokePath();
+      for (const a of b.alcoves) this.gGround.lineStyle(1, 0x9ff5e6, 0.5 + Math.sin(this.time * 6) * 0.3).strokeCircle(a.x, a.y, a.r);
+    } else for (const a of b.alcoves) this.gGround.lineStyle(1, 0x9ff5e6, 0.15).strokeCircle(a.x, a.y, a.r);
   }
 
   /** The Warden's halo shows the echo family it has attuned to. */
@@ -588,6 +641,28 @@ export class WorldRenderer {
         v.setPosition(Math.round(e.x), Math.round(e.y) + 2).setDepth(e.y).setFrame(heroFrame(e.facing, e.pose, e.t * 1.5, 0)).setAlpha(0.75 * e.alpha);
       } else if (e instanceof Residue) {
         this.drawResidue(e);
+      } else if (e instanceof HostileEcho) {
+        let v = this.effectViews.get(e.id) as Phaser.GameObjects.Sprite | undefined;
+        if (!v) {
+          v = this.scene.add.sprite(e.x, e.y, 'hero', 'down_idle0').setOrigin(0.5, 1).setTint(0xff6a8a).setBlendMode(Phaser.BlendModes.ADD);
+          this.effectViews.set(e.id, v);
+        }
+        v.setPosition(Math.round(e.x), Math.round(e.y) + 2).setDepth(e.y).setFrame(heroFrame(e.facing, e.pose, e.t, 0)).setAlpha(0.8 * e.alpha);
+      } else if (e instanceof TimeField) {
+        const k = Math.min(1, e.t * 2) * Math.min(1, (e.life - e.t) * 2);
+        g.fillStyle(0x6a8aff, 0.12 * k).fillCircle(e.x, e.y, e.r);
+        this.gTop.lineStyle(1, 0xa8c0ff, 0.6 * k).strokeCircle(e.x, e.y, e.r);
+        const a = this.time * 3;
+        this.gTop.lineStyle(1, 0xe0e8ff, 0.8 * k).lineBetween(e.x, e.y, e.x + Math.cos(a) * e.r * 0.6, e.y + Math.sin(a) * e.r * 0.6);
+        this.gTop.lineStyle(1, 0xe0e8ff, 0.8 * k).lineBetween(e.x, e.y, e.x + Math.cos(a / 12) * e.r * 0.4, e.y + Math.sin(a / 12) * e.r * 0.4);
+      } else if (e instanceof Erasure) {
+        const cam = this.scene.cameras.main;
+        const k = e.warnP;
+        this.gTop.fillStyle(0xf0e8ff, 0.08 + k * 0.22).fillRect(cam.worldView.x, cam.worldView.y, cam.worldView.width, cam.worldView.height);
+        for (const s of e.safe) {
+          this.gTop.fillStyle(0x10202a, 0.25 + k * 0.25).fillCircle(s.x, s.y, s.r);
+          this.gTop.lineStyle(2, 0x9ff5e6, 1).strokeCircle(s.x, s.y, s.r);
+        }
       } else if (e instanceof Zone) {
         this.drawZone(e);
       } else if (e instanceof OrbitGroup) {
@@ -1031,6 +1106,9 @@ export class WorldRenderer {
 
   handleFx(fx: Fx): void {
     switch (fx.t) {
+      case 'erasure':
+        this.scene.cameras.main.flash(260, 240, 232, 255);
+        break;
       case 'residue': {
         const tint = fx.kind === 'cinder' ? 0xf2a65a : fx.kind === 'rift' ? 0xa98cff : 0xc7a4ff;
         if (fx.ev === 'burst') {

@@ -47,6 +47,8 @@ export class Player extends Actor {
   mods = new Set<string>();
   ms: ModStats = modStats(new Set());
   private meta: readonly string[] = [];
+  /** Inside an unstable time field (the Archivist): moves slower while > 0. */
+  slowT = 0;
   /** Overture: the next cast after a dodge is empowered. */
   overtureReady = false;
   private deadReported = false;
@@ -120,6 +122,7 @@ export class Player extends Actor {
     this.preStep();
     const inp = world.input;
     if (this.dodgeCd > 0) this.dodgeCd -= DT;
+    if (this.slowT > 0) this.slowT -= DT;
     if (this.echoCd > 0) this.echoCd -= DT;
     if (this.comboTimer > 0) this.comboTimer -= DT;
     if (this.attackBuffer > 0) this.attackBuffer -= DT;
@@ -195,7 +198,7 @@ export class Player extends Actor {
 
   private stepMove(mx: number, my: number, moving: boolean): void {
     const len = Math.hypot(mx, my);
-    const s = BAL.player.speed * this.ms.speedMul;
+    const s = BAL.player.speed * this.ms.speedMul * (this.slowT > 0 ? 0.6 : 1);
     const tx = len > 0 ? (mx / Math.max(1, len)) * s : 0;
     const ty = len > 0 ? (my / Math.max(1, len)) * s : 0;
     const k = Math.min(1, BAL.player.accel * DT);

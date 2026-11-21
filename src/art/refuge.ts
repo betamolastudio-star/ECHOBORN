@@ -420,5 +420,40 @@ export function buildRefuge(): Sheet {
     pc.rect(3, 6, 14, 3, PAL.stoneLight);
     pc.rect(6, 12, 8, 1, PAL.gold);
   });
+  // the Archivist's Stacks: tall bookshelves (some toppled) and reading lecterns
+  for (let v = 0; v < 2; v++) {
+    p.add(`shelf${v}`, 32, 34, (pc) => {
+      pc.rect(1, 2, 30, 32, BEAM_DARK);
+      pc.rect(1, 2, 30, 3, BEAM);
+      pc.rect(2, 2, 1, 32, BEAM);
+      for (let row = 0; row < 4; row++) {
+        const y = 6 + row * 7;
+        pc.rect(3, y + 6, 26, 1, BEAM);
+        let x = 3;
+        while (x < 28) {
+          const w = 2 + Math.floor(hash2(x, row, 40 + v) * 2);
+          const hgt = 4 + Math.floor(hash2(x, row, 50 + v) * 2);
+          if (v === 1 && row === 1 && x > 14) break; // a gap where books have fallen
+          const col = [0x8a3d2e, 0x3f6f9c, 0x5d7f4a, 0xe0b14f, 0x6a4a8a, 0xc8a46c][Math.floor(hash2(x, row, 60 + v) * 6)];
+          pc.rect(x, y + 6 - hgt, w, hgt, col);
+          pc.px(x, y + 6 - hgt, mix(col, PAL.white, 0.3));
+          x += w + (hash2(x, row, 70) < 0.15 ? 1 : 0);
+        }
+      }
+      if (v === 1) {
+        pc.rect(16, 18, 6, 2, 0x8a3d2e);
+        pc.rect(22, 17, 5, 2, 0x3f6f9c);
+      }
+    });
+  }
+  p.add('lectern', 16, 22, (pc) => {
+    pc.rect(6, 10, 4, 10, BEAM_DARK);
+    pc.rect(3, 19, 10, 3, BEAM);
+    pc.rect(1, 6, 14, 5, BEAM);
+    pc.rect(2, 4, 12, 3, 0xe9d8a6);
+    pc.rect(8, 4, 1, 3, 0x8a6a3a);
+    pc.rect(3, 5, 4, 1, PAL.riftLight);
+    pc.rect(9, 5, 4, 1, PAL.riftLight);
+  });
   return p.build(512);
 }

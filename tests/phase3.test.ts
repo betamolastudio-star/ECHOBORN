@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newSave, parseSave } from '../src/game/save.ts';
+import { newSave, parseSave, SAVE_VERSION } from '../src/game/save.ts';
 import { castEcho } from '../src/sim/echo/caster.ts';
 import type { EchoId } from '../src/sim/echo/types.ts';
 import { EchoWarden, FractureSentinel, Phasemoth } from '../src/sim/enemies2.ts';
@@ -175,7 +175,7 @@ test('area exits: grove north leads to the crossing, crossing south back to the 
   assert.ok(c.world.events.some((e) => e.t === 'areaExit' && e.to === 'grove'));
 });
 
-test('save migration: a Phase 2 (v1) save loads into v2 without losing anything', () => {
+test('save migration: a Phase 2 (v1) save loads into the current version without losing anything', () => {
   const v1 = JSON.stringify({
     v: 1,
     owned: ['ember', 'blink', 'pulse', 'mirror'],
@@ -191,7 +191,7 @@ test('save migration: a Phase 2 (v1) save loads into v2 without losing anything'
     settings: { music: 0.4, sfx: 0.7, shake: false, bindings: {} },
   });
   const s = parseSave(v1);
-  assert.equal(s.v, 2);
+  assert.equal(s.v, SAVE_VERSION);
   assert.deepEqual(s.owned, ['ember', 'blink', 'pulse', 'mirror']);
   assert.deepEqual(s.slots, ['mirror', 'ember']);
   assert.equal(s.area, 'grove');

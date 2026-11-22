@@ -93,7 +93,8 @@ export interface ResultsData {
   next: string[];
 }
 
-export function results(ui: UI, d: ResultsData): Promise<void> {
+/** 'again' starts a new expedition of the same kind at once; 'home' returns to the Refuge. */
+export function results(ui: UI, d: ResultsData): Promise<'again' | 'home'> {
   return new Promise((resolve) => {
     const m = Math.floor(d.time / 60);
     const s = Math.floor(d.time % 60);
@@ -113,12 +114,13 @@ export function results(ui: UI, d: ResultsData): Promise<void> {
       ${d.newKey ? `<p class="key-line">${esc(L('A Memory Key resonates in your hand.'))}</p>` : ''}
       ${d.challenges.length ? `<p class="key-line">${esc(L('Mastery: {list}', { list: d.challenges.join(', ') }))}</p>` : ''}
       ${d.next.length ? `<div class="next"><b>${esc(L('Next'))}</b><ul>${d.next.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
-      <div class="actions"><button class="btn">${esc(L('Return to the Refuge'))}</button></div>`;
-    const close = ui.open(card, (e) => ui.confirmKeys(e) && done());
-    const done = () => {
+      <div class="actions"><button class="btn quiet" data-k="home">${esc(L('Return to the Refuge'))}</button><button class="btn" data-k="again">${esc(L('Set out again'))}</button></div>`;
+    const close = ui.open(card, (e) => ui.confirmKeys(e) && done('again'));
+    const done = (v: 'again' | 'home') => {
       close();
-      resolve();
+      resolve(v);
     };
-    card.querySelector('button')!.addEventListener('click', done);
+    card.querySelector('[data-k=home]')!.addEventListener('click', () => done('home'));
+    card.querySelector('[data-k=again]')!.addEventListener('click', () => done('again'));
   });
 }

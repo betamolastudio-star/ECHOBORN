@@ -578,4 +578,5 @@ export const IT: Readonly<Record<string, string>> = {
   "An island over the void": "Un’isola sopra il vuoto",
   "Three modifiers at most: {new} replaces {old}.": "Al massimo tre modificatori: {new} sostituisce {old}.",
   "The new language applies when you return to the Refuge.": "La nuova lingua si applica quando torni al Rifugio.",
+  "Set out again": "Riparti",
 };

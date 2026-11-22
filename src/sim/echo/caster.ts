@@ -86,6 +86,9 @@ export const PAIR_OVERRIDES: Record<string, PairOverride> = {
   'recall>orbit': { accepts: ['impact', 'end'] },
   'recall>pulse': { accepts: ['impact', 'end'] },
   'recall>mirror': { accepts: ['impact', 'end'] },
+  // Phase 5 balance: the weakest pair in the audit. Wider, longer patches under every enemy
+  // the disc cuts, and a spiral of spikes where it lands.
+  'recall>thorn': { accepts: ['hit', 'end'], responses: { hit: { k: 'patch', n: 1, r: 12, life: 3 }, end: { k: 'spiral' } } },
 };
 
 // =====================================================================================
@@ -217,10 +220,10 @@ function runPrim(world: World, ctx: FusionCtx, prim: Prim, e: EventInfo): void {
           cores: well ? 2 : 1,
           radius: well ? 16 : P.orbit.radius,
           spin: well ? 3.5 : 6,
-          life: well ? 3.5 : P.orbit.life,
+          life: well ? 2.8 : P.orbit.life,
           dmg: P.orbit.dmg * power,
           icd: 0.5,
-          well: well ? { r: 44, pull: 34 } : undefined,
+          well: well ? { r: 38, pull: 34 } : undefined,
         }),
       );
       world.sfx('orbitSmall', x, y);

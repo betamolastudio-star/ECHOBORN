@@ -41,7 +41,8 @@ export type Milestone =
   | 'archivistBacklash'
   | 'archivistDefeated'
   | 'endingSeen'
-  | 'firstChallengeRun';
+  | 'firstChallengeRun'
+  | 'quickRestart';
 
 interface Session {
   id: string;

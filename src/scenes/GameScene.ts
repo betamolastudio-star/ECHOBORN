@@ -700,9 +700,15 @@ export class GameScene extends Phaser.Scene {
       challenges: done,
       newKey: res.newKey,
       next: this.nextGoals(),
-    }).then(() => {
+    }).then((choice) => {
       this.mustAnswer = false;
-      this.leaveTo('refuge');
+      // "Set out again": a fresh chart of the same kind (a Daily is played once: the next one is a Hunt)
+      if (choice === 'again') {
+        const mode = ex.plan.daily ? 'hunt' : ex.plan.mode;
+        const next = makePlan(mode, tableSeed(mode, save.runs.started), { challenge: ex.plan.challenge, premod: ex.plan.premod });
+        this.s.tele.mark('quickRestart');
+        this.startExpedition(next);
+      } else this.leaveTo('refuge');
     });
   }
 

@@ -11,7 +11,7 @@ fs.mkdirSync(out, { recursive: true });
 const T0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
-const context = await browser.newContext({ viewport: { width: 1216, height: 684 } });
+const context = await browser.newContext({ viewport: { width: 1216, height: 684 }, locale: 'en-US' });
 // a save as it is right after the Fractured Knight (Phase 3 complete)
 await context.addInitScript(() => {
   if (sessionStorage.getItem('seeded')) return;

@@ -13,7 +13,7 @@ const T0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
 
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
-const context = await browser.newContext({ viewport: { width: 1216, height: 684 } });
+const context = await browser.newContext({ viewport: { width: 1216, height: 684 }, locale: 'en-US' });
 const page = await context.newPage();
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -181,9 +181,13 @@ await step('boulder', async () => {
 }, () => eventually(() => page.evaluate(() => window.__echoborn.save.puzzles.includes('shrineGate'))));
 await step('mirror', async () => {
   await goTo(T(44), T(10), { tol: 5 });
-  await walk(T(44), T(9) - 2, { tol: 3, timeout: 2000 });
-  await page.keyboard.press('KeyE');
-  await wait(900);
+  // step right up to the shrine and use it (retry closer: a slow machine stops a few pixels short)
+  for (let i = 0; i < 4 && !(await owns('mirror')); i++) {
+    await walk(T(44), T(9) - 2 - i * 3, { tol: 3, timeout: 3000 });
+    await page.keyboard.press('KeyE');
+    await wait(900);
+    await drainModals(1500, { equipSlot: 0 });
+  }
   await collectPickups();
   await drainModals(3000, { equipSlot: 0 });
 }, () => owns('mirror'));

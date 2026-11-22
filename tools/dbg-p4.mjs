@@ -4,7 +4,7 @@ const base = process.argv[2] ?? 'http://127.0.0.1:4173/';
 const T0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const ctx = await browser.newContext({ viewport: { width: 1216, height: 684 } });
+const ctx = await browser.newContext({ viewport: { width: 1216, height: 684 }, locale: 'en-US' });
 await ctx.addInitScript(() => {
   if (sessionStorage.getItem('seeded')) return;
   sessionStorage.setItem('seeded', '1');

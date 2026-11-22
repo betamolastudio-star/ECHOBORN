@@ -67,7 +67,7 @@ Typecheck `tsc --noEmit`: pulito. Build di produzione: riuscita.
 - 0 errori di console.
 - Una chiave è stata concessa via QA perché lo script non ha acquistato lo sblocco di Echo Surge (problema dello script, corretto); Echo Surge è verificata con `dbg-run`.
 
-**Playthrough completo da partita nuova** — `tools/e2e-full.mjs`: Grove → Crossing → Rifugio → spedizioni → Archivist → Challenge. Risultati in [PHASE4_REPORT.md](PHASE4_REPORT.md), sezione 4.
+**Playthrough completo da partita nuova** — `tools/e2e-full.mjs` (Grove → Crossing → Rifugio → spedizioni → Archivist → Challenge): **non completato in questa fase**, per il carico della macchina e le interruzioni di sessione. Dettagli in [PHASE4_REPORT.md](PHASE4_REPORT.md), sezione 4.
 
 ## 3. Verifiche visive (screenshot analizzati)
 | Scena | Esito |

@@ -71,7 +71,24 @@ Branch `phase-4`, punto di partenza il tag `phase-3-done`. Commit locali, nessun
   - finale, ricomposizione del Cuore, Challenge Mode avviata; 0 errori di console.
 
   Dettagli in [QA.md](QA.md), sezione 2.
-- **Playthrough completo da partita nuova** (`tools/e2e-full.mjs`): RISULTATI_RUN_COMPLETO
+- **Playthrough completo da partita nuova** (`tools/e2e-full.mjs`, ora collegato ai passi della Fase 4): **non completato in questa fase.** Tre tentativi:
+  1. il gioco partiva in italiano, perché il browser della macchina è in italiano, e il bot cercava i testi inglesi. Corretto forzando l'inglese nel contesto del bot;
+  2. interrotto dalla chiusura della sessione;
+  3. invalidato dal carico della macchina: CPU all'88% per altre applicazioni dell'utente. Il bot falliva persino il primo passo, anche con l'assist.
+
+  La copertura reale è quindi questa:
+  - il playthrough completo della Fase 3 era stato superato a fine Fase 3; in Fase 4 Grove e Crossing cambiano solo per la Guglia, verificata salendo con il bot, e per la localizzazione;
+  - il playthrough della Fase 4 col bot da un salvataggio post-Crossing;
+  - le sonde di completamento delle 3 modalità;
+  - i test logici.
+
+  In Fase 4 ho trovato e verificato con una sonda dedicata un solo punto del percorso vecchio (il santuario del Mirror): funziona, era il bot ad arrivare qualche pixel troppo lontano.
+- **Screenshot alle misure CrazyGames** (Fase 4), tutti leggibili:
+  - Tavolo a 800×450;
+  - Archivio a 932×430;
+  - Cuore a 821×462;
+  - Stacks a 1920×1080;
+  - Rifugio, Forgia, spedizioni e risultati a 1216×684.
 - **Code review** (skill code-review, livello high): 10 segnalazioni, tutte corrette.
 
 ## 5. Bug trovati e corretti

@@ -26,6 +26,13 @@ function viewSize(): { w: number; h: number; zoom: number } {
 
 async function start(): Promise<void> {
   const params = new URLSearchParams(location.search);
+  // store art: ?cover=landscape|portrait|square renders a cover instead of the game
+  const cover = params.get('cover');
+  if (cover === 'landscape' || cover === 'portrait' || cover === 'square') {
+    const { startCover } = await import('./dev/cover.ts');
+    await startCover(cover);
+    return;
+  }
   const debug = params.get('debug') === '1';
   const tele = new DevTelemetry();
   const cg = new CrazyGames();

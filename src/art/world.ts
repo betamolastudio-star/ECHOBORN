@@ -141,19 +141,52 @@ function voidColor(x: number, y: number, H: number): Col {
   return c;
 }
 
+/**
+ * Old ashlar paving: courses of irregular height, stones of irregular length, each
+ * stone bevelled (lit top-left, shaded bottom-right) with its own tone, the odd crack
+ * and violet crystal seams in the mortar. No two neighbouring stones repeat.
+ */
 function flagColor(x: number, y: number, h: number): Col {
-  const off = (Math.floor(y / 10) % 2) * 5;
-  const sx = Math.floor((x + off) / 10);
-  const sy = Math.floor(y / 10);
-  const lx = (x + off) % 10;
-  const ly = y % 10;
-  const v = hash2(sx, sy, 8);
-  let c: Col = v < 0.3 ? 0x6f7890 : v < 0.75 ? 0x838ca4 : 0x98a0b6;
-  if (lx === 0 || ly === 0) c = 0x4e5468;
-  else if (lx === 1 || ly === 1) c = mix(c, 0xffffff, 0.1);
-  if (h < 0.02) c = 0x5a6078;
-  // crystal veins through the stone
-  if (fbm(x * 0.09, y * 0.09, 17) > 0.74 && (lx === 0 || ly === 0)) c = 0x7a52d6;
+  // course (row) boundaries: heights 8–12 px, deterministic per row band
+  const band = Math.floor(y / 40);
+  let ry = band * 40;
+  let row = band * 4;
+  let rh = 0;
+  for (let i = 0; i < 4; i++) {
+    rh = 8 + Math.floor(hash2(band, i, 81) * 5);
+    if (i === 3) rh = band * 40 + 40 - ry;
+    if (y < ry + rh) break;
+    ry += rh;
+    row++;
+  }
+  const ly = y - ry;
+  // stones along the course: lengths 9–17 px, offset per course
+  const shift = Math.floor(hash2(row, 0, 82) * 17);
+  let sx0 = -shift;
+  let stone = 0;
+  let sw = 12;
+  for (let k = 0; k < 400; k++) {
+    sw = 9 + Math.floor(hash2(row, k, 83) * 9);
+    if (x < sx0 + sw) {
+      stone = k;
+      break;
+    }
+    sx0 += sw;
+  }
+  const lx = x - sx0;
+  const v = hash2(row, stone, 84);
+  let c: Col = v < 0.22 ? 0x6c7590 : v < 0.55 ? 0x7f88a2 : v < 0.85 ? 0x8f98b0 : 0xa1a8bc;
+  // a slight lean of each stone toward blue or warm grey
+  if (hash2(row, stone, 85) < 0.3) c = mix(c, 0x8a8478, 0.25);
+  const edge = lx === 0 || ly === 0;
+  if (edge) c = 0x474d61;
+  else if (lx === 1 || ly === 1) c = mix(c, 0xffffff, 0.16);
+  else if (lx === sw - 1 || ly === rh - 1) c = mix(c, 0x2a2e3e, 0.35);
+  // the odd hairline crack
+  if (!edge && hash2(row, stone, 86) < 0.08 && Math.abs(lx - ly * 0.8 - 2) < 0.6) c = mix(c, 0x3a3f52, 0.7);
+  if (h < 0.015) c = mix(c, 0x5a6078, 0.6);
+  // crystal veins through the mortar
+  if (edge && fbm(x * 0.09, y * 0.09, 17) > 0.72) c = 0x7a52d6;
   return c;
 }
 

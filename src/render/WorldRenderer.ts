@@ -91,6 +91,12 @@ export class WorldRenderer {
   wispVisible = true;
   /** 0..1: how much of the Heart Crystal has mended (story progress). */
   heartMend = 0;
+  /** Screen-space colour grade (warm light above, cool shade below). */
+  private grade: Phaser.GameObjects.Image | null = null;
+  /** Soft sun shafts through the canopy (green areas). */
+  private shafts: { img: Phaser.GameObjects.Image; a: number; ph: number }[] = [];
+  /** A faint pool of light at the hero's feet: it lifts the hero off the ground. */
+  private playerPool!: Phaser.GameObjects.Image;
 
   /** Cosmetic scarf (null = the default teal). */
   setScarf(id: string | null): void {
@@ -194,6 +200,7 @@ export class WorldRenderer {
       .setAlpha(ambience === 'crossing' ? 0.1 : 0.13)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(D_TOP + 10);
+    this.buildAtmosphere(ambience);
     if (scene.game.renderer.type === Phaser.WEBGL) {
       try {
         cam.postFX.addVignette(0.5, 0.5, 0.92, 0.28);
@@ -201,6 +208,61 @@ export class WorldRenderer {
         /* postFX not available */
       }
     }
+  }
+
+  /**
+   * Atmosphere (Phase 5): a vertical colour grade per region, sun shafts through the
+   * canopy in green areas, and a light pool under the hero. Cheap: a handful of images.
+   */
+  private buildAtmosphere(ambience: 'grove' | 'crossing'): void {
+    const scene = this.scene;
+    const key = `grade_${ambience}`;
+    if (!scene.textures.exists(key)) {
+      const c = document.createElement('canvas');
+      c.width = 4;
+      c.height = 128;
+      const g = c.getContext('2d')!;
+      const gr = g.createLinearGradient(0, 0, 0, 128);
+      if (ambience === 'crossing') {
+        gr.addColorStop(0, 'rgba(190,170,255,0.08)');
+        gr.addColorStop(0.5, 'rgba(0,0,0,0)');
+        gr.addColorStop(1, 'rgba(24,14,60,0.34)');
+      } else {
+        gr.addColorStop(0, 'rgba(255,224,160,0.12)');
+        gr.addColorStop(0.5, 'rgba(0,0,0,0)');
+        gr.addColorStop(1, 'rgba(8,28,36,0.3)');
+      }
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 4, 128);
+      scene.textures.addCanvas(key, c);
+    }
+    this.grade = scene.add.image(0, 0, key).setOrigin(0).setScrollFactor(0).setDepth(D_TOP + 9);
+    this.playerPool = scene.add
+      .image(0, 0, 'fx', 'glow')
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(ambience === 'crossing' ? 0xb8a8ff : 0xffe0a0)
+      .setAlpha(0.16)
+      .setScale(1.5, 0.8)
+      .setDepth(D_DECAL + 30);
+    if (ambience !== 'grove') return;
+    // sun shafts: only over open ground, never inside the forest walls
+    const map = this.world.map;
+    let n = 0;
+    for (let ty = 3; ty < map.h - 3 && n < 9; ty += 5)
+      for (let tx = 3; tx < map.w - 3 && n < 9; tx += 7) {
+        const ch = map.charAt(tx, ty);
+        if (ch === 'F' || ch === 'v' || ch === '~' || hash2(tx, ty, 91) > 0.4) continue;
+        const img = scene.add
+          .image(tx * TILE, ty * TILE, 'fx', 'glow')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(0xfff0c0)
+          .setScale(1.6 + hash2(tx, ty, 92) * 1.2, 11)
+          .setRotation(0.42)
+          .setDepth(D_TOP - 25)
+          .setAlpha(0);
+        this.shafts.push({ img, a: 0.05 + hash2(tx, ty, 93) * 0.05, ph: hash2(tx, ty, 94) * 6 });
+        n++;
+      }
   }
 
   /** Floating islands drifting through the void, and slow banks of fracture mist. */
@@ -226,6 +288,14 @@ export class WorldRenderer {
       const img = this.scene.add.image(x, y, 'fx2', 'fx_fog').setScale(3 + hash2(i, 3, 5) * 2).setAlpha(0.35).setTint(0xb8a8ff).setDepth(D_TOP - 30).setBlendMode(Phaser.BlendModes.ADD);
       this.fogs.push({ img, x, y, sp: 4 + hash2(i, 4, 5) * 6 });
     }
+  }
+
+  private animateAtmosphere(): void {
+    const cam = this.scene.cameras.main;
+    this.grade?.setDisplaySize(cam.width, cam.height);
+    for (const sh of this.shafts) sh.img.setAlpha(sh.a * (0.6 + 0.4 * Math.sin(this.time * 0.35 + sh.ph)));
+    const p = this.world.player;
+    this.playerPool?.setPosition(p.x, p.y + 4).setVisible(p.state !== 'dead');
   }
 
   private animateAmbience(): void {
@@ -258,6 +328,7 @@ export class WorldRenderer {
     this.syncWisp(dt);
     this.animateWorld(dt);
     if (this.fragments.length || this.fogs.length) this.animateAmbience();
+    this.animateAtmosphere();
     this.updateTransients(dt);
     this.ambient(dt);
     for (const fx of w.fx) this.handleFx(fx);

@@ -1,0 +1,232 @@
+/*
+ * ECHOBORN theme (Phase 5): every window is a piece of the Resonator.
+ * Ink glass in a brass frame, with one Fracture crack running along the top of the
+ * modal panels: the single bold element. Everything else stays quiet.
+ * Loaded after ui.css: it restyles, it does not change layout.
+ */
+:root {
+  --glass: #171b31;
+  --glass-2: #232947;
+  --glass-3: #2e3660;
+  --brass: #d9a441;
+  --brass-l: #f3cf7a;
+  --brass-d: #7d5520;
+  --fracture: #a07cff;
+  --fracture-l: #d8c8ff;
+  --parchment: #f6e7c1;
+  --mist: #e8ecf2;
+  --mist-dim: #9aa6bd;
+}
+
+/* ---------------------------------------------------------------- panels */
+.panel {
+  background: radial-gradient(120% 70% at 50% -10%, rgba(160, 124, 255, 0.14), transparent 60%), linear-gradient(180deg, #1c2140, #141829);
+  box-shadow: inset 0 0 0 2px var(--brass-d), inset 0 0 0 4px #0d1020, inset 0 0 0 5px rgba(217, 164, 65, 0.28);
+}
+/* the modal windows get the brass rivets and the Fracture crack along the top edge */
+.card,
+.codex {
+  position: relative;
+}
+.card::before,
+.codex::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 2px;
+  height: 9px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 9' preserveAspectRatio='none' shape-rendering='crispEdges'%3E%3Cpath d='M0 1 L14 1 L18 5 L26 2 L33 7 L41 3 L48 5 L57 1 L63 6 L70 2 L79 5 L86 1 L94 4 L101 2 L106 6 L112 1 L120 1' fill='none' stroke='%23a07cff' stroke-width='1.6'/%3E%3Cpath d='M33 7 L34 9 M63 6 L62 9 M106 6 L108 9' stroke='%23d8c8ff' stroke-width='1'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 3px rgba(160, 124, 255, 0.7));
+  opacity: 0.9;
+}
+.card::after,
+.codex::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 2px 2px, var(--brass-l) 1.5px, var(--brass-d) 2.4px, transparent 2.6px) top left / 6px 6px no-repeat,
+    radial-gradient(circle at 4px 2px, var(--brass-l) 1.5px, var(--brass-d) 2.4px, transparent 2.6px) top right / 6px 6px no-repeat,
+    radial-gradient(circle at 2px 4px, var(--brass-l) 1.5px, var(--brass-d) 2.4px, transparent 2.6px) bottom left / 6px 6px no-repeat,
+    radial-gradient(circle at 4px 4px, var(--brass-l) 1.5px, var(--brass-d) 2.4px, transparent 2.6px) bottom right / 6px 6px no-repeat;
+}
+.card h2 {
+  color: var(--parchment);
+  text-shadow: 0 2px 0 #0d1020, 0 0 10px rgba(217, 164, 65, 0.18);
+}
+.card p {
+  color: var(--mist-dim);
+}
+
+/* section tabs replace the old coloured eyebrow text: a small brass tab, sentence case */
+.rarity {
+  display: inline-block;
+  justify-self: start;
+  padding: 0.05em 0.55em 0.1em;
+  font-size: 0.75em;
+  color: var(--brass-l);
+  background: linear-gradient(90deg, rgba(217, 164, 65, 0.2), rgba(217, 164, 65, 0.04));
+  box-shadow: inset 2px 0 0 var(--brass);
+}
+.rarity.common {
+  color: #9ff0e0;
+  box-shadow: inset 2px 0 0 #63d2c0;
+  background: linear-gradient(90deg, rgba(99, 210, 192, 0.16), transparent);
+}
+.rarity.rare {
+  color: var(--fracture-l);
+  box-shadow: inset 2px 0 0 var(--fracture);
+  background: linear-gradient(90deg, rgba(160, 124, 255, 0.18), transparent);
+}
+
+.veil {
+  background: radial-gradient(90% 90% at 50% 45%, rgba(12, 14, 30, 0.45), rgba(8, 9, 20, 0.82));
+}
+
+/* ---------------------------------------------------------------- buttons */
+button.btn {
+  color: #2a1a08;
+  background: linear-gradient(180deg, #f6d37c, var(--brass) 55%, #b8822f);
+  box-shadow: inset 0 2px 0 #fff0b8, inset 0 -3px 0 #8a5f22, 0 3px 0 #3a250c;
+  text-shadow: 0 1px 0 rgba(255, 240, 190, 0.55);
+  transition: filter 0.1s;
+}
+button.btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+button.btn:active {
+  box-shadow: inset 0 2px 0 #fff0b8, inset 0 -1px 0 #8a5f22, 0 1px 0 #3a250c;
+}
+button.btn.quiet {
+  color: var(--mist);
+  background: linear-gradient(180deg, #2c3358, #1f2541);
+  box-shadow: inset 0 0 0 2px #6b5126, inset 0 3px 0 rgba(255, 255, 255, 0.05), 0 3px 0 #0b0d1a;
+  text-shadow: none;
+}
+button.btn.quiet:active {
+  box-shadow: inset 0 0 0 2px #6b5126, 0 1px 0 #0b0d1a;
+}
+button.btn:focus-visible,
+button.icon-btn:focus-visible,
+.socket-btn:focus-visible,
+.tab:focus-visible,
+.cell:focus-visible,
+.echo-tile:focus-visible {
+  outline: 2px solid var(--fracture);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- wells: charts, rows, tiles */
+.chart,
+.shop-row,
+.m-row,
+.arch-echo,
+.fusion-detail,
+.echo-tile,
+.socket-btn {
+  background: linear-gradient(180deg, var(--glass-2), #1b2140);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 1px #343c66;
+}
+.chart {
+  border-top: 2px solid var(--brass-d);
+}
+.chart:not(.locked):hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px var(--brass);
+}
+.chart b,
+.shop-row b,
+.m-row b {
+  color: var(--parchment);
+}
+.socket-btn {
+  box-shadow: inset 0 0 0 2px var(--brass-d);
+}
+.socket-btn.sel {
+  box-shadow: inset 0 0 0 2px var(--brass-l), 0 0 0 2px var(--brass), 0 0 10px rgba(217, 164, 65, 0.45);
+}
+.tab {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 #343c66;
+  color: var(--mist-dim);
+}
+.tab.on {
+  background: transparent;
+  color: var(--parchment);
+  box-shadow: inset 0 -3px 0 var(--brass);
+}
+.shop-row.owned b {
+  color: #9ff0e0;
+}
+
+/* ---------------------------------------------------------------- hints, toasts, banners */
+.hint.panel {
+  background: linear-gradient(180deg, rgba(28, 33, 64, 0.96), rgba(20, 24, 41, 0.96));
+  box-shadow: inset 3px 0 0 var(--fracture), inset 0 0 0 1px #343c66, 0 6px 18px rgba(0, 0, 0, 0.35);
+  padding-left: 1.3em;
+}
+.toast.panel {
+  box-shadow: inset 0 0 0 2px var(--brass-d), 0 0 14px rgba(160, 124, 255, 0.35);
+}
+.banner {
+  color: var(--parchment);
+  text-shadow: 0 3px 0 #0d1020, 0 0 18px rgba(160, 124, 255, 0.55);
+}
+
+/* ---------------------------------------------------------------- HUD */
+.vitals {
+  padding: 6px 9px 7px;
+  background: linear-gradient(180deg, rgba(28, 33, 64, 0.88), rgba(20, 24, 41, 0.88));
+  box-shadow: inset 0 0 0 1px var(--brass-d), inset 0 0 0 2px #0d1020;
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+.bead {
+  width: 14px;
+  height: 14px;
+}
+.thread {
+  height: 8px;
+  background: #0d1020;
+  box-shadow: 0 0 0 1px var(--brass-d);
+}
+/* tick marks every tenth of the resonance gauge */
+.thread::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(13, 16, 32, 0.7) calc(10% - 1px) 10%);
+  pointer-events: none;
+}
+.thread > i {
+  background: linear-gradient(180deg, var(--fracture-l), var(--fracture) 45%, #6a46c8);
+}
+.objective {
+  padding: 0.2em 0.9em 0.25em;
+  background: linear-gradient(90deg, transparent, rgba(20, 24, 41, 0.78) 15%, rgba(20, 24, 41, 0.78) 85%, transparent);
+  color: var(--parchment);
+}
+button.icon-btn {
+  background: linear-gradient(180deg, rgba(44, 51, 88, 0.92), rgba(31, 37, 65, 0.92));
+  box-shadow: inset 0 0 0 1px var(--brass-d), inset 0 0 0 2px #0d1020;
+  color: var(--brass-l);
+}
+
+/* ---------------------------------------------------------------- touch */
+.tbtn {
+  background: radial-gradient(circle at 50% 35%, rgba(46, 54, 96, 0.78), rgba(20, 24, 41, 0.78));
+  box-shadow: inset 0 0 0 3px var(--c, var(--brass)), 0 3px 0 rgba(0, 0, 0, 0.35);
+  /* keep the buttons clear of notches and rounded corners */
+  margin-right: env(safe-area-inset-right, 0px);
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+.tbtn.pressed {
+  background: radial-gradient(circle at 50% 40%, rgba(217, 164, 65, 0.55), rgba(20, 24, 41, 0.8));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.btn {
+    transition: none;
+  }
+}

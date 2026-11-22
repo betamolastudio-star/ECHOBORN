@@ -78,12 +78,14 @@ export abstract class Enemy extends Actor {
       return;
     }
     this.think(world);
-    if (this.speedMul !== 1) {
-      this.vx *= this.speedMul;
-      this.vy *= this.speedMul;
-    }
     const blocked = this.integrate(world);
     this.trackStuck(world, blocked);
+  }
+
+  /** Hasty elites move faster: applied to each step, never written back into vx/vy (states
+   *  that only damp the previous velocity would otherwise compound it every tick). */
+  override get speedFactor(): number {
+    return super.speedFactor * this.speedMul;
   }
 
   protected abstract onSpawned(world: World): void;
@@ -138,6 +140,7 @@ export abstract class Enemy extends Actor {
 
   receiveHit(world: World, hit: Hit): number {
     if (!this.active) return 0;
+    if (this.elite && hit.team === 'player' && world.hitSrc) this.fusionHits.add(world.hitSrc);
     if (this.eliteShield > 0 && hit.dmg > 0 && !this.dead) {
       const absorbed = Math.min(this.eliteShield, hit.dmg);
       this.eliteShield -= absorbed;
@@ -149,7 +152,6 @@ export abstract class Enemy extends Actor {
       }
     }
     const h = this.vulnerable > 0 ? { ...hit, dmg: hit.dmg * 1.5 } : hit;
-    if (this.elite && hit.team === 'player' && world.lastFusion && world.time - world.lastFusion.t < 1.2) this.fusionHits.add(world.lastFusion.id);
     const dealt = super.receiveHit(world, h);
     if (dealt > 0 && !this.dead) this.onHurt(world, hit);
     return dealt;

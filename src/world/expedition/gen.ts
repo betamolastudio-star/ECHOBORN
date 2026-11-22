@@ -88,12 +88,14 @@ export function generate(plan: ExpeditionPlan): ExpeditionLayout {
     used.push(t.id);
     return t;
   };
+  const surgeHall = (t: RoomTemplate) => (plan.mode === 'surge' ? roomsOf('special').find((r) => r.id === 'altarHall') ?? t : t);
   const plan7: { role: Role; col: number; row: number; t: RoomTemplate }[] = [
     { role: 'entry', col: 1, row: 6, t: take('entry') },
     { role: 'zone1', col: 1, row: 5, t: take(lost ? 'explore' : 'combat') },
     { role: 'forkSafe', col: 0, row: 4, t: take(lost ? 'explore' : 'combat') },
     { role: 'forkRisky', col: 2, row: 4, t: take('combat') },
-    { role: 'special', col: 1, row: 3, t: take('special') },
+    // Echo Surge always meets its surge altar (the altar hall), so the pair can be reshaped once
+    { role: 'special', col: 1, row: 3, t: surgeHall(take('special')) },
     { role: 'reward', col: 1, row: 2, t: take('reward') },
     { role: 'zone2', col: 1, row: 1, t: take(lost ? 'explore' : 'combat') },
     { role: 'finale', col: 1, row: 0, t: take(lost ? 'finaleVault' : 'finaleHunt') },

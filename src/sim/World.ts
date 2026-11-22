@@ -100,6 +100,9 @@ export class World {
    */
   /** The last fusion cast and when (the "Twofold" challenge counts fusions per elite). */
   lastFusion: { id: string; t: number } | null = null;
+  /** The fusion whose effect is resolving right now (set while casting and while that cast's
+   *  effects update): lets an elite know which fusions really touched it. */
+  hitSrc: string | null = null;
   onResidue: ((kind: 'rift' | 'cinder' | 'node', x: number, y: number, x2?: number, y2?: number) => void) | null = null;
   /** Current objective shown in the HUD and guided by the wisp. */
   objective: { text: string; x: number; y: number; params?: Record<string, string | number> } | null = null;
@@ -141,7 +144,12 @@ export class World {
     this.player.update(this);
     this.recorder.record(this.tick, this.player);
     for (const e of this.enemies) e.update(this); // dead enemies still tick their death animation
-    for (const fx of this.effects) if (!fx.dead) fx.update(this);
+    for (const fx of this.effects) {
+      if (fx.dead) continue;
+      this.hitSrc = fx.src;
+      fx.update(this);
+    }
+    this.hitSrc = null;
     for (const p of this.props) p.update(this);
     for (const p of this.pickups) p.update(this);
     this.separateEnemies();
@@ -330,6 +338,7 @@ export class World {
    * total ceiling, so spamming powers can never flood the world.
    */
   addEffect(e: Effect): void {
+    if (e.src === null) e.src = this.hitSrc; // effects spawned by a fusion's effects inherit it
     this.effects.push(e);
     if (e instanceof Zone && e.o.blocks) this.blockingZones.push(e);
     const caps = ECHO_BAL.caps;

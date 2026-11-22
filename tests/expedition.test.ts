@@ -146,3 +146,48 @@ test('Echo Surge: the run uses a borrowed pair and leaves your own echoes untouc
   assert.deepEqual([...area.world.player.owned].sort(), [...lay.surgeStart!].sort());
   assert.deepEqual(save.owned, ['ember', 'blink']);
 });
+
+test('review: every Echo Surge meets its surge altar (the altar hall), so Surgeon is reachable', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const lay = generate(makePlan('surge', seed));
+    const special = lay.rooms.find((r) => r.role === 'special')!;
+    assert.equal(special.template.id, 'altarHall', `seed ${seed}`);
+  }
+  // other modes keep drawing their special room at random
+  const ids = new Set(Array.from({ length: 30 }, (_, i) => generate(makePlan('hunt', i + 1)).rooms.find((r) => r.role === 'special')!.template.id));
+  assert.ok(ids.size > 1);
+});
+
+test('review: an elite killed in a room that a fall then resets is counted once', () => {
+  const save = newSave();
+  save.owned = ['ember', 'blink', 'pulse', 'mirror', 'orbit', 'anchor', 'recall'];
+  save.slots = ['ember', 'blink'];
+  const area = createExpedition(save, makePlan('hunt', 4242), 1);
+  const w = area.world;
+  const inp = emptyInput();
+  // the game drains events after every step
+  const tick = () => {
+    w.step({ ...inp });
+    w.events.length = 0;
+  };
+  const zone1 = area.layout.rooms.find((r) => r.role === 'zone1')!;
+  w.player.x = w.player.px = (zone1.x0 + 9.5) * TILE;
+  w.player.y = w.player.py = (zone1.y0 + 8) * TILE;
+  for (let i = 0; i < 90; i++) tick();
+  const enc = area.encounters.find((e) => e.def.id === `x:${zone1.index}`)!;
+  assert.ok(enc.state === 'active');
+  // an elite of this room dies mid-fight, then the hero falls: the room starts over
+  w.events.push({ t: 'enemyKilled', kind: 's', elite: true });
+  tick();
+  assert.equal(area.run.elites, 1);
+  area.onPlayerDied();
+  assert.equal(area.run.elites, 0, 'the room resets: the elite will come back');
+  // killed again and the room is cleared: it counts, once
+  w.events.push({ t: 'enemyKilled', kind: 's', elite: true });
+  tick();
+  for (const e of w.enemies) e.removed = true;
+  enc.state = 'done';
+  tick();
+  area.onPlayerDied();
+  assert.equal(area.run.elites, 1, 'a finished room keeps its elites');
+});

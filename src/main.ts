@@ -49,6 +49,7 @@ async function start(): Promise<void> {
   if (settleAbandonedRun(save)) {
     save.area = 'refuge';
     (window as unknown as { __abandoned?: boolean }).__abandoned = true;
+    store.save(save, true); // settle it now, so a second reload does not count it twice
   }
   const audio = new Audio();
   audio.setVolumes(save.settings.music, save.settings.sfx);

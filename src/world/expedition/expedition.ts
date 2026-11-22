@@ -132,17 +132,24 @@ export function createExpedition(save: SaveData, plan: ExpeditionPlan, runId: nu
   const solved = new Set<string>();
 
   const entered = new Set<number>();
+  // elites killed in a room still being fought: a fall resets that room (they come back),
+  // so they only count once the fight is no longer in progress
+  let unbanked = 0;
 
   world.script = (wd) => {
     if (run.startT === 0) run.startT = wd.time || 0.0001;
     for (const enc of encounters) enc.update(wd);
+    if (!encounters.some((en) => en.state === 'active' || en.state === 'between')) unbanked = 0;
     for (const e of wd.events) {
       if (e.t === 'cast' && e.infusion) run.fusions.add(`${e.carrier}>${e.infusion}`);
       else if (e.t === 'cast') run.fusions.add(e.carrier);
       else if (e.t === 'playerHurt') run.hits++;
       else if (e.t === 'fragment') run.fragments++;
       else if (e.t === 'secretFound') run.secret = true;
-      else if (e.t === 'enemyKilled' && e.elite) run.elites++;
+      else if (e.t === 'enemyKilled' && e.elite) {
+        run.elites++;
+        unbanked++;
+      }
       else if (e.t === 'puzzleSolved' && e.id.startsWith('vault:') && !solved.has(e.id)) {
         solved.add(e.id);
         for (const g of wd.props) if (g instanceof Gate && g.group === e.id) g.setOpen(wd, true);
@@ -187,6 +194,8 @@ export function createExpedition(save: SaveData, plan: ExpeditionPlan, runId: nu
     surgeOffer: layout.surgeOffer as [EchoId, EchoId] | null,
     roomIndexAt: (x, y) => roomAt(layout, Math.floor(x / TILE), Math.floor(y / TILE))?.index ?? -1,
     onPlayerDied() {
+      run.elites -= unbanked;
+      unbanked = 0;
       resetAfterDeath(world, encounters);
     },
     hint: (wd) => expeditionHint(wd, layout),
@@ -208,7 +217,7 @@ function objectiveFor(w: World, layout: ExpeditionLayout, encs: EncounterRun[], 
   if (enc && (enc.state === 'active' || enc.state === 'between')) return { text: room.role === 'finale' ? N('Defeat the guardian') : N('Clear the room ({n}/{total})'), x: p.x, y: p.y, params };
   if (room.role === 'zone1' && !run.fork) return { text: N('Choose a path: the left or the right branch'), ...next(room), params };
   if (room.role === 'reward' && w.props.some((pr) => pr instanceof Altar && !pr.used && pr.variant === 'mods')) {
-    const a = w.props.find((pr) => pr instanceof Altar && !pr.used)!;
+    const a = w.props.find((pr) => pr instanceof Altar && !pr.used && pr.variant === 'mods')!;
     return { text: N('Take a reward from the altar'), x: a.x, y: a.y, params };
   }
   if (room.role === 'finale') {

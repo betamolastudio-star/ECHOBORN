@@ -47,7 +47,7 @@ export const IT: Readonly<Record<string, string>> = {
   "Twofold": "Doppio colpo",
   "Defeat an elite after hitting it with two different fusions.": "Sconfiggi un élite dopo averlo colpito con due fusioni diverse.",
   "Surgeon": "Chirurgo",
-  "Cast six distinct fusions in a single Echo Surge.": "Lancia sei fusioni diverse in un solo Impeto degli Echi.",
+  "Cast four distinct fusions in a single Echo Surge.": "Lancia quattro fusioni diverse in un solo Impeto degli Echi.",
   "Keen Eye": "Occhio attento",
   "Find a hidden alcove during an expedition.": "Trova una nicchia nascosta durante una spedizione.",
   "Turned Pages": "Pagine rivoltate",

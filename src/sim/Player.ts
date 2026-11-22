@@ -352,7 +352,9 @@ export class Player extends Actor {
     const power = this.ms.powerMul * (this.overtureReady ? 1.6 : 1) * (world.onResidue ? nodeBonus(world) : 1);
     if (infusion) world.lastFusion = { id: `${carrier}>${infusion}`, t: world.time };
     this.overtureReady = false;
+    world.hitSrc = infusion ? `${carrier}>${infusion}` : null;
     castEcho(world, { carrier, infusion, x: this.x, y: this.y, angle: this.aimAngle, tx, ty, power, replay: false });
+    world.hitSrc = null;
     world.events.push({ t: 'cast', carrier, infusion });
     world.fx.push({ t: 'cast', x: this.x, y: this.y, color: ECHOES[carrier].color });
   }

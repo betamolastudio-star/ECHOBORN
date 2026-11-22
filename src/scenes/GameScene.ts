@@ -117,8 +117,15 @@ export class GameScene extends Phaser.Scene {
     this.resetFields();
     this.s = services();
     const { save, input, ui, audio, cg, tele, params, debug } = this.s;
-    const qa = debug ? (params.get('area') as AreaId | null) : null;
-    const areaId: AreaId = data.area ?? (qa ?? save.area);
+    const qaRaw = debug ? params.get('area') : null;
+    const qa = qaRaw && (['grove', 'crossing', 'refuge', 'expedition', 'stacks'] as string[]).includes(qaRaw) ? (qaRaw as AreaId) : null;
+    let areaId: AreaId = data.area ?? (qa ?? save.area);
+    // the Archivist fell but its ending never played (the page closed during the story pages
+    // or the mending): finish it at home on the next load
+    if (save.story.archivist && !save.story.ending && (areaId === 'stacks' || areaId === 'refuge') && !data.ending) {
+      areaId = 'refuge';
+      data = { ...data, area: 'refuge', ending: true };
+    }
     save.area = areaId === 'expedition' ? 'refuge' : areaId;
     this.area = createArea(areaId, this.s, data.from ?? null, data);
     const world = this.area.world;
@@ -675,7 +682,7 @@ export class GameScene extends Phaser.Scene {
       tryC('untouched', ex.run.hits === 0);
       tryC('fractured', ex.plan.challenge);
       tryC('daily', ex.plan.daily);
-      tryC('surgeon', ex.plan.mode === 'surge' && surgeFusions >= 6);
+      tryC('surgeon', ex.plan.mode === 'surge' && surgeFusions >= 4);
       tele.expeditionEnd(true, time);
       tele.mark('firstExpeditionClear');
       audio.play('victory');

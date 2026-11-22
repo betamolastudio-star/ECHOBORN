@@ -213,7 +213,7 @@ export interface ChallengeDef {
 export const CHALLENGES: readonly ChallengeDef[] = [
   { id: 'untouched', name: N('Untouched'), text: N('Clear an expedition without taking damage.'), shards: 20 },
   { id: 'twofold', name: N('Twofold'), text: N('Defeat an elite after hitting it with two different fusions.'), shards: 15 },
-  { id: 'surgeon', name: N('Surgeon'), text: N('Cast six distinct fusions in a single Echo Surge.'), shards: 15 },
+  { id: 'surgeon', name: N('Surgeon'), text: N('Cast four distinct fusions in a single Echo Surge.'), shards: 15 },
   { id: 'secret', name: N('Keen Eye'), text: N('Find a hidden alcove during an expedition.'), shards: 10 },
   { id: 'backlash', name: N('Turned Pages'), text: N('Hit the Archivist with its own replay.'), shards: 15 },
   { id: 'fractured', name: N('Fractured'), text: N('Clear a Challenge Mode expedition.'), shards: 25 },

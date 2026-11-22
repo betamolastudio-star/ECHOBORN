@@ -217,16 +217,20 @@ test('review: a splitting elite\'s Skitterlings belong to its encounter (the roo
   assert.equal(enc.state, 'done');
 });
 
-test('review: Twofold counts the fusion that lands the killing blow', () => {
+test('review: Twofold counts the fusions whose effects actually hit the elite', () => {
   const w = arena();
   const el = makeElite(ENEMY_FACTORY.h(200, 180), 'hasty');
   el.active = true;
   el.state = 'idle';
   w.addEnemy(el);
-  w.lastFusion = { id: 'ember>blink', t: w.time };
+  // a melee hit right after a fusion was cast elsewhere does not count
+  w.lastFusion = { id: 'orbit>anchor', t: w.time };
   el.receiveHit(w, { dmg: 1, team: 'player', sx: 150, sy: 180, knock: 0 });
-  w.lastFusion = { id: 'pulse>ember', t: w.time };
+  w.hitSrc = 'ember>blink';
+  el.receiveHit(w, { dmg: 1, team: 'player', sx: 150, sy: 180, knock: 0 });
+  w.hitSrc = 'pulse>ember';
   el.receiveHit(w, { dmg: el.hp + 50, team: 'player', sx: 150, sy: 180, knock: 0 });
+  w.hitSrc = null;
   const ev = w.events.find((e) => e.t === 'enemyKilled') as { fusions?: number } | undefined;
   assert.equal(ev?.fusions, 2);
 });
@@ -257,4 +261,43 @@ test('review: at three modifiers a new one replaces the oldest', () => {
   p.addMod('bulwark');
   assert.deepEqual([...p.mods], ['stable', 'weaver', 'bulwark']);
   assert.equal(p.ms.extraDamageTaken, 0, 'the removed modifier no longer applies');
+});
+
+test('review: a real fusion cast is credited to the elite it hits, a fusion cast away is not', () => {
+  const w = arena(false);
+  const p = w.player;
+  p.grantEcho('ember');
+  p.grantEcho('pulse');
+  p.slots = ['ember', 'pulse'];
+  const el = makeElite(ENEMY_FACTORY.h(p.x + 40, p.y), 'shielded');
+  el.active = true;
+  el.state = 'idle';
+  el.maxHp = el.hp = 500;
+  w.addEnemy(el);
+  // cast away from the elite: nothing reaches it
+  run(w, 1, { ...emptyInput(), echo: true, aimX: p.x - 200, aimY: p.y });
+  run(w, 90);
+  assert.equal(el.fusionHits.size, 0, 'a fusion that never touched the elite is not counted');
+  // cast at it: the blast and its pulse land
+  p.resonance = p.resMax;
+  p.echoCd = 0;
+  run(w, 1, { ...emptyInput(), echo: true, aimX: el.x, aimY: el.y });
+  run(w, 90);
+  assert.ok(el.fusionHits.has('ember>pulse'), `credited: ${[...el.fusionHits]}`);
+  assert.equal(w.hitSrc, null);
+});
+
+test('review: a hasty elite slows down after a lunge instead of speeding up', () => {
+  const w = arena(false);
+  const el = makeElite(ENEMY_FACTORY.s(200, 180), 'hasty');
+  el.active = true;
+  w.addEnemy(el);
+  (el as unknown as { enter(s: string): void }).enter('recover');
+  el.vx = 200;
+  el.vy = 0;
+  const x0 = el.x;
+  for (let i = 0; i < 30; i++) w.step({ ...emptyInput() });
+  assert.ok(Math.abs(el.vx) < 10, `velocity decays: ${el.vx}`);
+  // faster than a normal Skitterling would drift, but bounded (200 px/s damped ×0.85 per tick)
+  assert.ok(el.x - x0 < 30, `travelled ${el.x - x0}px`);
 });

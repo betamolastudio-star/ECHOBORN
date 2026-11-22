@@ -145,7 +145,7 @@ Generata da `node tools/fusion-table.ts`: i nomi e le descrizioni vengono dai da
 | 38 | Anchor | Pulse | **Shackle Shock** | A shockwave bursts from the chained target and shoves its friends away. | Controllo | 2.5 / 1.6 / 0 / 0 | 41 / 0.9s | ✔ |
 | 39 | Anchor | Mirror | **Pinned Phantom** | A phantom strikes whatever you chain, and again when the chain snaps. | Danno | 4.5 / 1.6 / 0 / 0 | 48 / 0.9s | ✔ |
 | 40 | Anchor | Thorn | **Bramble Stake** | Thorns grow around the chained target and where the chain ends. | Controllo (danno 9, controllo 5s) | 9 / 5 / 0 / 0 | 39 / 0.9s | ✔ |
-| 41 | Anchor | Orbit | **Gravitational Prison** ✱ | A core orbits the chain point and drags nearby enemies into a slowing well. | Controllo (danno 10, controllo 15.1s) | 10 / 15.1 / 0 / 0 | 42 / 0.9s | ✔ |
+| 41 | Anchor | Orbit | **Gravitational Prison** ✱ | A core orbits the chain point and drags nearby enemies into a slowing well. | Controllo (danno 7.5, controllo 12.3s) | 7.5 / 12.3 / 0 / 0 | 42 / 0.9s | ✔ |
 | 42 | Anchor | Recall | **Reeling Chain** | Reel the chained enemy toward you; the chain lashes out again as it snaps. | Utilità (controllo 8.8s) | 0.5 / 8.8 / 0 / 0 | 37 / 0.9s | ✔ |
 | 43 | Orbit | Ember | **Cinder Halo** | A burst greets the cores as they appear, and they ignite what they touch. | Danno (danno 6.9, ferma proiettili) | 6.9 / 0 / 0 / 1 | 51 / 2.2s | ✔ |
 | 44 | Orbit | Blink | **Satellite Jump** | Dart to the first enemy your cores touch. | Mobilità (ferma proiettili) | 0 / 0 / 17 / 1 | 47 / 2.2s | ✔ |
@@ -158,7 +158,7 @@ Generata da `node tools/fusion-table.ts`: i nomi e le descrizioni vengono dai da
 | 51 | Recall | Blink | **Turnback Step** | Snap to the disc at its turning point while it flies home without you. | Mobilità | 0 / 0 / 33 / 0 | 37 / 0.8s | ✔ |
 | 52 | Recall | Pulse | **Boomerang Quake** ✱ | Shockwaves at the turning point and at home. | Controllo (ferma proiettili) | 5.5 / 0 / 0 / 1 | 43 / 0.8s | ✔ |
 | 53 | Recall | Mirror | **Phantom Relay** ✱ | Phantoms strike where the disc turns and where it lands. | Danno | 5 / 0 / 0 / 0 | 50 / 0.8s | ✔ |
-| 54 | Recall | Thorn | **Thorn Boomerang** | Thorns sprout under every enemy the disc cuts and where it lands. | Controllo | 0.5 / 0.6 / 0 / 0 | 41 / 0.8s | ✔ |
+| 54 | Recall | Thorn | **Thorn Boomerang** ✱ | Thorns sprout under every enemy the disc cuts and where it lands. | Controllo (danno 9) | 9 / 3.6 / 0 / 0 | 41 / 0.8s | ✔ |
 | 55 | Recall | Anchor | **Snare Disc** | The first enemies the disc cuts are rooted. | Controllo (controllo 11.3s) | 0 / 11.3 / 0 / 0 | 38 / 0.8s | ✔ |
 | 56 | Recall | Orbit | **Wandering Satellite** ✱ | A core circles the disc’s turning point; another waits where it lands. | Difesa | 3 / 0 / 0 / 0 | 44 / 0.8s | ✔ |
 <!-- fusion-table:end -->

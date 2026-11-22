@@ -16,6 +16,8 @@ export abstract class Effect {
   t = 0;
   /** Family used for simultaneous-entity caps (see ECHO_BAL.caps). */
   capKey: 'zone' | 'orbit' | 'temporal' | 'phantom' | null = null;
+  /** The fusion (carrier>infusion) that created this effect, if any. */
+  src: string | null = null;
   /** Removed immediately when the player falls (powers anchored to the player). */
   cancelOnDeath = false;
   /** Enemy projectiles that Orbit cores and Thorn walls can stop. */

@@ -1,0 +1,23 @@
+{
+  "zip": "release\\ECHOBORN-CrazyGames.zip",
+  "zipBytes": 472056,
+  "files": 7,
+  "unpackedBytes": 1637008,
+  "indexAtRoot": true,
+  "forbidden": [],
+  "entries": [
+    "assets/cover-CPbZBpRK.js (4377)",
+    "assets/index-rnbipVER.js (1585830)",
+    "assets/index-ziglOsWM.css (25480)",
+    "assets/pixelify-sans-latin-400-normal-DLrIX9QE.woff2 (7692)",
+    "assets/pixelify-sans-latin-600-normal-Dd_Dy7u5.woff2 (8216)",
+    "licenses/PixelifySans-OFL.txt (4393)",
+    "index.html (1020)"
+  ],
+  "absolutePaths": [],
+  "msToCanvas": 4444,
+  "errors": [],
+  "failedRequests": [],
+  "smokeScreenshot": "release\\smoke-extracted-build.png",
+  "ok": true
+}

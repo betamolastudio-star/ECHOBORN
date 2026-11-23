@@ -232,6 +232,36 @@ function kid(pc: PC, f: number, scarf: boolean): void {
   }
 }
 
+/** Captain Sera Hale as she was on the bridge: helm and plume, a cloak, a spear. */
+function captain(pc: PC, f: number): void {
+  const b = f === 1 ? 1 : 0;
+  const steel = 0x8a93a3;
+  const steelL = 0xc2cad6;
+  const steelD = 0x565e70;
+  pc.ellipse(12, 27, 6, 1.5, 0x000000, 60);
+  boots(pc, 25, 0, 0, steelD, 0x3a3150);
+  // cloak behind
+  pc.rect(6, 12 + b, 12, 12, 0x8a2a2a);
+  pc.rect(6, 12 + b, 2, 12, 0xb03a3a);
+  // breastplate
+  pc.rect(8, 12 + b, 8, 9, steel);
+  pc.rect(8, 12 + b, 2, 9, steelL);
+  pc.rect(14, 12 + b, 2, 9, steelD);
+  pc.rect(8, 20 + b, 8, 1, steelD);
+  // spear held upright
+  pc.rect(18, 1 + b, 1, 24, PAL.trunk);
+  pc.rect(17, 0 + b, 3, 3, steelL);
+  pc.px(18, -1 + b, PAL.white);
+  pc.rect(16, 14 + b, 3, 2, steel);
+  // helm with a plume
+  pc.ellipse(12, 7 + b, 4.5, 5, steel);
+  pc.rect(9, 8 + b, 7, 2, 0x1d1a2b);
+  pc.px(10, 9 + b, PAL.skin);
+  pc.px(14, 9 + b, PAL.skin);
+  pc.ellipse(11, 5 + b, 2, 2, steelL);
+  for (let i = 0; i < 5; i++) pc.px(12 - i, 1 + Math.abs(i - 2) / 2 + b, i % 2 ? PAL.emberDeep : 0xd0402a);
+}
+
 function memoryCrystal(pc: PC, f: number, faded: boolean): void {
   const bob = [0, -1, -1, 0][f];
   const a = faded ? 120 : 255;
@@ -262,6 +292,7 @@ export function buildCharacters(): { canvas: HTMLCanvasElement; frames: Record<s
   for (let f = 0; f < 2; f++) p.add(`keeper${f}`, 24, 28, (pc) => keeper(pc, f));
   for (let f = 0; f < 2; f++) p.add(`teo${f}`, 24, 28, (pc) => kid(pc, f, true));
   for (let f = 0; f < 2; f++) p.add(`child${f}`, 24, 28, (pc) => kid(pc, f, false));
+  for (let f = 0; f < 2; f++) p.add(`captain${f}`, 24, 28, (pc) => captain(pc, f));
   for (let f = 0; f < 4; f++) p.add(`memory${f}`, 16, 24, (pc) => memoryCrystal(pc, f, false));
   p.add('memoryDone', 16, 24, (pc) => memoryCrystal(pc, 0, true));
   // the Refuge after the choice: a memory lantern (keep) or a sealed lectern (seal)

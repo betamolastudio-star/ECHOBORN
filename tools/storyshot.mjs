@@ -118,7 +118,9 @@ if (which === 'lastpage' || which === 'all') {
   // the choice: the scene played directly from the Stacks after a (fixture) defeat
   const save = { v: 4, owned: ['ember', 'blink', 'pulse', 'mirror'], slots: ['ember', 'blink'], area: 'stacks', bosses: ['knight'], keys: ['hunt', 'lost', 'surge'], intro: true, completed: true, story: { refuge: true, met: ['lyra', 'orren'] }, settings: { locale: 'en' } };
   const { ctx, page } = await open('', save);
-  await page.evaluate(() => window.__echoborn.scene.archivistDefeated());
+  await page.evaluate(() => {
+    void window.__echoborn.scene.archivistDefeated();
+  });
   await page.waitForSelector('.story-talk', { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${out}/lastpage-talk.png` });

@@ -316,3 +316,100 @@ body.cinematic .toast {
 @media (prefers-reduced-motion: reduce) {
   .story-eyes { display: none; }
 }
+
+/* ---------------------------------------------------------------- journal */
+.card.journal {
+  width: min(760px, 94vw);
+  gap: 0.4em;
+}
+@media (max-height: 470px) {
+  .card.journal {
+    font-size: 0.9em;
+    gap: 0.25em;
+  }
+}
+.journal .j-sub {
+  margin: -0.3em 0 0.2em;
+  color: var(--mist-dim);
+}
+.j-cols {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 1.2em;
+  align-items: start;
+}
+.j-col {
+  display: grid;
+  gap: 0.55em;
+  min-width: 0;
+}
+.journal h3 {
+  margin: 0.3em 0 0;
+  font-size: 1.05em;
+  color: var(--brass-l);
+}
+.journal small {
+  display: block;
+  font-size: 0.78em;
+  color: var(--mist-dim);
+}
+.j-quest b {
+  display: block;
+  font-size: 1.1em;
+  color: var(--parchment);
+}
+.j-quest i {
+  display: block;
+  height: 4px;
+  margin-top: 0.35em;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--fracture) var(--p), rgba(255, 255, 255, 0.12) var(--p));
+}
+.j-disc span {
+  color: var(--fracture-l);
+}
+.j-people,
+.j-mem {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6em;
+}
+.j-people li {
+  display: grid;
+  grid-template-columns: 3.2em 1fr;
+  gap: 0.6em;
+  align-items: center;
+}
+.j-people img {
+  width: 3.2em;
+  height: 3.2em;
+  border-radius: 50%;
+  image-rendering: pixelated;
+  background: radial-gradient(circle at 50% 55%, #4a3aa0, #160f2e 72%);
+  box-shadow: 0 0 0 2px var(--brass), 0 0 0 3px var(--brass-d);
+}
+.j-people b,
+.j-mem b {
+  display: block;
+  color: var(--parchment);
+}
+.j-people span,
+.j-mem span {
+  font-size: 0.88em;
+  color: var(--mist);
+}
+.j-mem li {
+  padding-left: 0.6em;
+  box-shadow: inset 2px 0 0 var(--fracture);
+}
+.j-empty {
+  margin: 0;
+  color: var(--mist-dim);
+}
+@media (max-width: 640px) {
+  .j-cols {
+    grid-template-columns: 1fr;
+  }
+}

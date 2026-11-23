@@ -45,11 +45,15 @@ export function journal(ui: UI, save: SaveData, back: () => void): void {
   const pct = Math.round(chapterProgress(save) * 100);
   card.innerHTML = `<div class="rarity mythic">${esc(L('Chapter One'))}</div>
     <h2>${esc(L('Journal'))}</h2><p class="j-sub">${esc(L('The Forgotten Futures'))}</p>
-    <div class="j-quest"><small>${esc(L('Now'))}</small><b>${esc(L(q.text, q.params))}</b><i style="--p:${pct}%"></i></div>
-    ${save.story.discovery ? `<div class="j-disc"><small>${esc(L('Latest discovery'))}</small><span>${esc(L(save.story.discovery))}</span></div>` : ''}
-    ${people ? `<h3>${esc(L('People'))}</h3><ul class="j-people">${people}</ul>` : ''}
-    <h3>${esc(L('Echo Memories'))} <span class="count">${found.length}/${MEMORIES.length}</span></h3>
-    ${memories ? `<ul class="j-mem">${memories}</ul>` : `<p class="j-empty">${esc(L('Violet crystals hum where a moment was lost. Touch one with the Resonator.'))}</p>`}
+    <div class="j-cols">
+      <div class="j-col">
+        <div class="j-quest"><small>${esc(L('Now'))}</small><b>${esc(L(q.text, q.params))}</b><i style="--p:${pct}%"></i></div>
+        ${save.story.discovery ? `<div class="j-disc"><small>${esc(L('Latest discovery'))}</small><span>${esc(L(save.story.discovery))}</span></div>` : ''}
+        <h3>${esc(L('Echo Memories'))} <span class="count">${found.length}/${MEMORIES.length}</span></h3>
+        ${memories ? `<ul class="j-mem">${memories}</ul>` : `<p class="j-empty">${esc(L('Violet crystals hum where a moment was lost. Touch one with the Resonator.'))}</p>`}
+      </div>
+      ${people ? `<div class="j-col"><h3>${esc(L('People'))}</h3><ul class="j-people">${people}</ul></div>` : ''}
+    </div>
     <div class="actions"><button class="btn" data-k="back">${esc(L('Back'))}</button></div>`;
   ui.open(card, (e) => e.code === 'Escape' && back());
   card.querySelector('[data-k=back]')!.addEventListener('click', back);

@@ -40,7 +40,7 @@ const SPRITES: Record<string, [string, string, boolean]> = {
   keeper: ['chars', 'keeper', true],
   teo: ['chars', 'teo', true],
   child: ['chars', 'child', true],
-  knight: ['knight', 'idle', true],
+  knight: ['chars', 'captain', true],
   villager: ['refuge', 'npcCarto', true],
   smith: ['refuge', 'npcSmith', true],
 };

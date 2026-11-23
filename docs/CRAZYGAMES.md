@@ -1,4 +1,4 @@
-# CrazyGames — conformità e materiali (aggiornato alla Fase 4)
+# CrazyGames — conformità e materiali (aggiornato alla Fase 5)
 
 Fonte: documentazione ufficiale riletta il **2026-11-21**. Pagine lette:
 - requirements/technical, requirements/gameplay, requirements/ads;
@@ -7,7 +7,17 @@ Fonte: documentazione ufficiale riletta il **2026-11-21**. Pagine lette:
 
 La pagina indice `docs.crazygames.com/` non era raggiungibile (errore DNS); le altre sì.
 
-## Cosa è cambiato rispetto alla Fase 3
+## Fase 5: audit e materiali
+- Documentazione su copertine, video e upload riletta il **2026-11-22**. Requisiti:
+  - copertine 1920×1080, 800×1200 e 800×800, con il solo titolo come testo e niente immagini sgranate;
+  - video di 15–20 s, al massimo 50 MB, 1080p in 16:9 e 2:3, senza audio, aperti dalla copertina;
+  - nei video niente schermate nere, cursore, scritte "Play Now" o accelerazioni.
+- Audit dell'adapter SDK confermato e coperto da test (`tests/platform.test.ts`): eventi idempotenti, nessun `gameplayStop` alla perdita di focus, nessun annuncio richiesto nel Basic Launch, comportamento sicuro senza SDK.
+- Salvataggio con copia di riserva contro la corruzione, sia in locale sia nel Data Module.
+- Pacchetto di upload `release/ECHOBORN-CrazyGames.zip`, generato e verificato da `tools/release.mjs`: contenuto, percorsi relativi, build estratta servita come sito statico e avviata senza errori.
+- Materiali in `release/covers/`, `release/videos/` e `release/metadata/STORE_TEXT.md`. Checklist del caricamento: [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
+## Cosa è cambiato nella Fase 4 rispetto alla Fase 3
 - **Lingua**: il gioco legge `SDK.user.systemInfo.locale`, come chiede la documentazione per la lingua automatica. In mancanza usa la lingua del browser, poi l'inglese. La scelta manuale nelle impostazioni ha la precedenza. Lingue complete: inglese (obbligatoria) e italiano.
 - **muteAudio**: invariato. Il flag della piattaforma azzera il bus master ed **è prioritario** sui volumi del gioco: un cursore del gioco non riattiva mai l'audio silenziato dalla piattaforma. Ci si iscrive con `addSettingsChangeListener`.
 - **gameplayStart/Stop**:
@@ -32,15 +42,15 @@ La pagina indice `docs.crazygames.com/` non era raggiungibile (errore DNS); le a
 ## Stato dei requisiti tecnici
 | Requisito | Stato |
 |---|---|
-| Download iniziale ≤ 20 MB (homepage mobile), ≤ 50 MB in generale | ✅ 1,62 MB in totale (JS 1,58 MB, circa 442 KB gzip) |
-| ≤ 1.500 file, ≤ 250 MB | ✅ 6 file |
+| Download iniziale ≤ 20 MB (homepage mobile), ≤ 50 MB in generale | ✅ 1,64 MB in totale (JS 1,59 MB, 448 KB gzip); zip 472 KB |
+| ≤ 1.500 file, ≤ 250 MB | ✅ 7 file |
 | Percorsi relativi | ✅ `base: './'` |
 | Build compressa | ⏳ Brotli o Gzip si applicano al momento del caricamento su CrazyGames |
 | Tempo fino al gameplay | ✅ nessun asset esterno; le texture di ogni area vengono generate all'ingresso. La misura su hardware reale non è fatta |
 | Nessun pulsante fullscreen custom | ✅ |
 | `user-select: none` | ✅ |
 | Fisica indipendente dal refresh rate | ✅ passo fisso a 60 tick/s, test di determinismo |
-| Leggibilità a 800×450, 821×462, 932×430, 1920×1080 | ✅ verificata con screenshot (Rifugio, Tavolo, Cuore, Codex, spedizione, Archivist) |
+| Leggibilità a 800×450, 821×462, 907×510, 1080×607, 1216×684, 1920×1080 | ✅ verificata con screenshot (Fasi 4 e 5) e con uno scenario touch reale a 800×450 |
 | Inglese obbligatorio | ✅ |
 | Entrata immediata nel gameplay | ✅ una partita nuova parte nella Grove, senza menu; il Rifugio arriva dopo |
 | PEGI 12 | ✅ violenza fantasy stilizzata, nessun sangue |
@@ -62,10 +72,12 @@ La pagina indice `docs.crazygames.com/` non era raggiungibile (errore DNS); le a
 - Pulsanti Strike, Echo, Dodge, ⇄ e Use.
 - Codex, Tavolo, Cuore e Archivio si usano interamente con il tocco.
 
-## Copertine e video (Fase 6, non ancora prodotti)
-- **Copertine** 1920×1080, 800×1200, 800×800: il protagonista davanti al Cristallo del Cuore fratturato, con l'Archivist che si staglia alle spalle e una copia rossa del giocatore. Solo il titolo come testo.
-- **Video** di 15–20 s, nei formati 16:9 e 2:3, senza audio:
-  1. una fusione scoperta;
-  2. una stanza di spedizione con un élite;
-  3. la scelta all'altare;
-  4. l'Archivist che registra e replica le azioni, con il contraccolpo sul suo sigillo.
+## Copertine e video (prodotti nella Fase 5)
+- **Copertine** in `release/covers/`: 1920×1080, 800×1200 e 800×800, composte con la grafica del gioco. L'eroe lancia, Ember e Blink si fondono sopra di lui, dietro c'è la Frattura; l'unico testo è il titolo.
+  - Riserva: sono in pixel art, e le linee guida sconsigliano immagini "pixelated".
+  - Brief per un'illustrazione definitiva: [PHASE5_REPORT.md](PHASE5_REPORT.md), sezione 14.
+- **Video** in `release/videos/`: 16:9 a 1920×1080 (29,1 MB) e 2:3 a 720×1080 (25,7 MB), 20 s ciascuno.
+  - Gameplay reale della build di produzione, in un'unica ripresa, senza audio, aperto dalla copertina.
+  - Contenuto: una fusione nella Grove, la Corte della Crossing, l'Archivist che registra e rigioca le azioni.
+  - Formato WebM VP9: se il portale lo rifiutasse, convertire in MP4 H.264.
+- **Testi dello store** in `release/metadata/STORE_TEXT.md`: titolo, descrizione breve e lunga, controlli presi dal codice, categoria, tag e lingue.

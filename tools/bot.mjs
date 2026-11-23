@@ -99,7 +99,10 @@ export function createBot(page, out, log) {
       const sy = Math.floor(p.y / T);
       const gx = Math.floor(tx / T);
       const gy = Math.floor(ty / T);
-      const free = (x, y) => w.isFree(x * T + 8, y * T + 8, 5);
+      // area exits are walkable but leave the area: never route through one
+      const exits = w.props.filter((pr) => pr.kind === 'areaExit');
+      const onExit = (x, y) => exits.some((e) => Math.abs(x * T + 8 - e.x) < e.hw + 8 && Math.abs(y * T + 8 - e.y) < e.hh + 8);
+      const free = (x, y) => w.isFree(x * T + 8, y * T + 8, 5) && !onExit(x, y);
       const key = (x, y) => y * 1000 + x;
       const prev = new Map([[key(sx, sy), -1]]);
       const q = [[sx, sy]];

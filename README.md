@@ -3,7 +3,9 @@
 Action RPG 2.5D in pixel art per browser (desktop + mobile), pensato per CrazyGames.
 Il cuore del gioco è **Echo Forging**: si raccolgono *comportamenti* di creature (Echi), se ne equipaggiano due nel Risonatore e il loro **ordine** crea una fusione diversa. 8 Echi danno **56 fusioni ordinate**. Mirror rigioca gli ultimi 4 secondi delle tue azioni; Recall fa ripercorrere a un disco la propria traiettoria. Dalla Fase 4 alcune abilità lasciano un **Echo Residue** nel mondo, e il boss finale, **l'Archivist**, registra le tue azioni e le usa contro di te.
 
-Contenuto attuale (Fase 4):
+Stato (Fase 5): **release candidate per CrazyGames**, verdetto *conditionally ready*. Mancano playtest umani, prove su hardware reale e l'anteprima del portale; dettagli in [docs/PHASE5_REPORT.md](docs/PHASE5_REPORT.md). Pacchetto di upload e materiali in `release/`.
+
+Contenuto:
 - **Whispering Grove** e **Shattered Crossing**: avventura iniziale (circa 15–20 min, stima), con i mini-boss Rootbound Sentinel (opzionale) e Fractured Knight.
 - **The Hollow Refuge**: villaggio esplorabile oltre la Guglia del Crossing. Contiene:
   - la Forgia, con il campo d'allenamento;
@@ -16,7 +18,7 @@ Contenuto attuale (Fase 4):
   - Lost Memories;
   - Echo Surge.
 
-  Le stanze sono disegnate a mano e combinate da un seed riproducibile, con bivio sicuro/rischioso, élite, altari dei modificatori e portale finale.
+  Le stanze sono disegnate a mano e combinate da un seed riproducibile, con bivio sicuro/rischioso, élite, altari dei modificatori e portale finale. A fine spedizione "Set out again" ne fa partire subito un'altra.
 - **The Archivist**, boss finale in tre fasi, con il finale narrativo e lo sblocco delle **Fractured Expeditions** (modalità sfida).
 - **Progressione permanente**:
   - 9 sblocchi al Cristallo del Cuore;
@@ -44,16 +46,28 @@ Parametri URL utili (solo QA, attivi con `?debug=1`):
 - `&lang=it` forza la lingua.
 - `?nosdk=1` non carica l'SDK CrazyGames (avvio più rapido offline).
 
-Strumenti di verifica (richiedono Chrome installato e un server attivo):
+Strumenti di verifica (richiedono Chrome installato e un server attivo; nei test della Fase 5 il server era `npx vite preview --port 4180`):
 ```bash
 node tools/e2e-full.mjs http://127.0.0.1:4173/ test-results/full   # partita nuova completa: Grove, Crossing, Rifugio, spedizioni, Archivist
 node tools/e2e-p4.mjs http://127.0.0.1:4173/ test-results/p4run    # solo la Fase 4, da un salvataggio post-Crossing
+node tools/e2e-archivist.mjs http://127.0.0.1:4173/ test-results/a # Archivist, finale e Challenge Mode (salvataggio fixture)
+node tools/e2e-p5.mjs http://127.0.0.1:4173/ test-results/p5       # touch, salvataggio e ripresa, percorsi di fallimento, "Set out again"
+node tools/dbg-run.mjs http://127.0.0.1:4173/ hunt 7               # una spedizione completabile dall'inizio alla fine
+node tools/tour.mjs http://127.0.0.1:4173/ test-results/tour       # 12 scene in screenshot
 node tools/probe.mjs http://127.0.0.1:4173/ test-results rootbound # sonda su un singolo incontro
 node tools/layouts.mjs http://127.0.0.1:4173/ test-results         # screenshot alle misure CrazyGames
 node tools/codexshot.mjs http://127.0.0.1:4173/ test-results       # Codex su iframe piccoli e touch
 node tools/uishot.mjs "<url>" out.png 1216 684 KeyE                # screenshot di una finestra dopo dei tasti
 node tools/i18n-keys.ts --missing                                   # stringhe senza traduzione italiana
 node tools/fusion-table.ts                                          # rigenera la tabella delle 56 fusioni
+node tools/fusion-audit.ts                                          # efficienza delle 56 fusioni, segnala le anomale
+```
+
+Materiali di pubblicazione (dopo `npm run build`, con il server attivo dove serve):
+```bash
+node tools/release.mjs                                              # zip di upload + verifica della build estratta
+node tools/covers.mjs http://127.0.0.1:4173/                        # copertine in release/covers
+node tools/video.mjs http://127.0.0.1:4173/ landscape release/videos # video 16:9 (portrait per il 2:3)
 ```
 
 ## Architettura
@@ -78,7 +92,9 @@ Documenti:
 - [docs/ECHO_SYSTEM.md](docs/ECHO_SYSTEM.md): sistema delle fusioni, Echo Residue e tabella delle 56 fusioni.
 - [docs/QA.md](docs/QA.md): test e checklist per i tester.
 - [docs/CRAZYGAMES.md](docs/CRAZYGAMES.md): conformità e materiali per la pubblicazione.
-- [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md), [docs/PHASE4_REPORT.md](docs/PHASE4_REPORT.md): resoconti delle fasi.
+- [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md), [docs/PHASE4_REPORT.md](docs/PHASE4_REPORT.md), [docs/PHASE5_REPORT.md](docs/PHASE5_REPORT.md): resoconti delle fasi.
+- [docs/PLAYTEST_RESULTS.md](docs/PLAYTEST_RESULTS.md): procedura dei playtest umani (non ancora eseguiti).
+- [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md): cosa è pronto e cosa resta da fare per il caricamento.
 
 ## Licenze
 Codice, grafica, musica ed effetti sonori sono originali di questo progetto. Font: Pixelify Sans (SIL OFL 1.1), licenza in `public/licenses/`.

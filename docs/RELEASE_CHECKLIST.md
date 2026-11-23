@@ -29,7 +29,7 @@ Il caricamento sul portale **non** è stato fatto: lo fa lo sviluppatore, con il
 - ⚠️ `release/covers/` contiene 1920×1080, 800×1200 e 800×800, composte con la grafica originale del gioco e con il solo titolo come testo. Riserva: le linee guida dicono "don't use blurry or pixelated visuals". Le copertine sono pixel art nitida a scala intera, quindi stile e non sgranatura, ma un revisore potrebbe giudicarle "pixelated". Per massimizzare il CTR conviene commissionare un'illustrazione definitiva sullo stesso concept (brief nel report della Fase 5).
 
 ## Video
-- ⚠️ `release/videos/`: 16:9 a 1920×1080 e 2:3 a 720×1080, entrambi da gameplay reale, senza audio, aperti dalla copertina statica, al massimo 20 s, sotto i 50 MB. Riserva: il formato è **WebM (VP9)**, perché il solo encoder disponibile qui è VP9. La documentazione non indica il contenitore richiesto: se il portale rifiutasse il WebM, convertire in MP4 (H.264) con HandBrake, come suggerisce CrazyGames.
+- ⚠️ `release/videos/`: 16:9 a 1920×1080 e 2:3 a 720×1080, entrambi da gameplay reale, senza audio, aperti dalla copertina statica, al massimo 20 s, sotto i 50 MB. Riserva: il formato è **WebM (VP9)**, perché il solo encoder disponibile qui è VP9. La documentazione non indica il contenitore richiesto: se il portale rifiutasse il WebM, convertire in MP4 (H.264) con HandBrake, come suggerisce CrazyGames. Il verticale è 720×1080: se il portale chiedesse 1080 di larghezza, riesportarlo con `tools/video.mjs`.
 
 ## Qualità
 - ✅ Test automatici verdi (vedi `docs/QA.md`).

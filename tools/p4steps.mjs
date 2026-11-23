@@ -50,8 +50,33 @@ export async function phase4(ctx) {
     return false;
   };
 
+  /** Starts the expedition of the given mode from the table. */
+  const launch = async (mode, opts = {}) => {
+    const opened = await use(39, 17);
+    if (!opened) return false;
+    await wait(400);
+    if (!(await shotOnce('p4-table'))) await wait(1);
+    if (opts.challenge) {
+      await page.check('.veil .table-opts input[type=checkbox]').catch(() => {});
+      await wait(300);
+    }
+    const idx = { hunt: 0, lost: 1, surge: 2 }[mode];
+    const charts = await page.$$('.veil .chart');
+    await (await charts[idx].$('button')).click();
+    return areaIs('expedition', 30000);
+  };
+  const shots = new Set();
+  const shotOnce = async (n) => {
+    if (shots.has(n)) return true;
+    shots.add(n);
+    await shot(n);
+    return false;
+  };
+
   // ------------------------------------------------------------------ the Refuge
   R.p4 = {};
+  // from: 'archivist' skips the Refuge and expedition steps (a declared fixture save is used)
+  if (ctx.from !== 'archivist') {
   log('phase 4: climbing the Spire');
   if ((await ev(() => window.__echoborn.area.id)) === 'crossing') {
     await goTo(T(19), T(2), { tol: 6, timeout: 60000 });
@@ -87,29 +112,6 @@ export async function phase4(ctx) {
   log(R.p4.dummy ? 'OK training dummy' : 'FAILED training dummy');
 
   // ------------------------------------------------------------------ an expedition
-  /** Starts the expedition of the given mode from the table. */
-  const launch = async (mode, opts = {}) => {
-    const opened = await use(39, 17);
-    if (!opened) return false;
-    await wait(400);
-    if (!(await shotOnce('p4-table'))) await wait(1);
-    if (opts.challenge) {
-      await page.check('.veil .table-opts input[type=checkbox]').catch(() => {});
-      await wait(300);
-    }
-    const idx = { hunt: 0, lost: 1, surge: 2 }[mode];
-    const charts = await page.$$('.veil .chart');
-    await (await charts[idx].$('button')).click();
-    return areaIs('expedition', 30000);
-  };
-  const shots = new Set();
-  const shotOnce = async (n) => {
-    if (shots.has(n)) return true;
-    shots.add(n);
-    await shot(n);
-    return false;
-  };
-
   /** Plays the current expedition room by room. Returns 'clear', 'fail' or 'stuck'. */
   const playExpedition = async (label, assisted = false) => {
     if (assisted) await assist(true);
@@ -297,6 +299,8 @@ export async function phase4(ctx) {
     }
   } else R.p4.surge = 'locked (not enough shards)';
   R.p4.keys = (await save()).keys;
+
+  } else R.p4.keys = (await save()).keys; // started at the Archivist (fixture save)
 
   // ------------------------------------------------------------------ the Archivist
   if (R.p4.keys.length < 3) {

@@ -752,4 +752,5 @@ export const IT: Readonly<Record<string, string>> = {
   "People": "Persone",
   "Echo Memories": "Echo Memories",
   "Violet crystals hum where a moment was lost. Touch one with the Resonator.": "Dove un momento è andato perduto vibra un cristallo viola. Toccalo con il Risonatore.",
+  "The prologue could not be loaded. Check your connection and try again.": "Non è stato possibile caricare il prologo. Controlla la connessione e riprova.",
 };

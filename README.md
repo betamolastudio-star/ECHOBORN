@@ -3,7 +3,17 @@
 Action RPG 2.5D in pixel art per browser (desktop + mobile), pensato per CrazyGames.
 Il cuore del gioco è **Echo Forging**: si raccolgono *comportamenti* di creature (Echi), se ne equipaggiano due nel Risonatore e il loro **ordine** crea una fusione diversa. 8 Echi danno **56 fusioni ordinate**. Mirror rigioca gli ultimi 4 secondi delle tue azioni; Recall fa ripercorrere a un disco la propria traiettoria. Dalla Fase 4 alcune abilità lasciano un **Echo Residue** nel mondo, e il boss finale, **l'Archivist**, registra le tue azioni e le usa contro di te.
 
-Stato (Fase 5): **release candidate per CrazyGames**, verdetto *conditionally ready*. Mancano playtest umani, prove su hardware reale e l'anteprima del portale; dettagli in [docs/PHASE5_REPORT.md](docs/PHASE5_REPORT.md). Pacchetto di upload e materiali in `release/`.
+**Fase 6: *Chapter One — The Forgotten Futures*.** ECHOBORN diventa un action RPG narrativo. Gli Echi sono azioni di futuri che il mondo non ha tenuto, e la protagonista, Ilo, viene da uno di quei futuri. Nel gioco ci sono:
+- un prologo cinematografico saltabile;
+- tre personaggi: Lyra, Orren e l'Osservatore;
+- dialoghi con ritratti in pixel art;
+- sei Echo Memories da ritrovare;
+- boss legati alla trama;
+- un finale con una scelta che cambia il Rifugio;
+- un Diario;
+- un leitmotiv che attraversa la colonna sonora (bozze sintetizzate in WebAudio).
+
+Canone in [docs/STORY_BIBLE.md](docs/STORY_BIBLE.md), resoconto in [docs/PHASE6_REPORT.md](docs/PHASE6_REPORT.md). La release candidate CrazyGames della Fase 5 resta descritta in [docs/PHASE5_REPORT.md](docs/PHASE5_REPORT.md).
 
 Contenuto:
 - **Whispering Grove** e **Shattered Crossing**: avventura iniziale (circa 15–20 min, stima), con i mini-boss Rootbound Sentinel (opzionale) e Fractured Knight.
@@ -44,6 +54,7 @@ Parametri URL utili (solo QA, attivi con `?debug=1`):
 - `&echoes=ember,thorn,recall` concede degli Echi.
 - `&at=40,22` teletrasporta alle coordinate indicate, in tile.
 - `&lang=it` forza la lingua.
+- `&prologue=0` salta il prologo di una partita nuova (anche `&area=` e `&at=` lo saltano).
 - `?nosdk=1` non carica l'SDK CrazyGames (avvio più rapido offline).
 
 Strumenti di verifica (richiedono Chrome installato e un server attivo; nei test della Fase 5 il server era `npx vite preview --port 4180`):
@@ -54,6 +65,9 @@ node tools/e2e-archivist.mjs http://127.0.0.1:4173/ test-results/a # Archivist, 
 node tools/e2e-p5.mjs http://127.0.0.1:4173/ test-results/p5       # touch, salvataggio e ripresa, percorsi di fallimento, "Set out again"
 node tools/dbg-run.mjs http://127.0.0.1:4173/ hunt 7               # una spedizione completabile dall'inizio alla fine
 node tools/tour.mjs http://127.0.0.1:4173/ test-results/tour       # 12 scene in screenshot
+node tools/e2e-story.mjs http://127.0.0.1:4173/ test-results/story  # storia: prologo, Lyra, memorie, boss, scelta, ricarica, italiano
+node tools/prologue-rec.mjs http://127.0.0.1:4173/ test-results/pro # video del prologo di una partita nuova
+node tools/artsheet.mjs http://127.0.0.1:5173/                      # foglio di personaggi e ritratti (server di sviluppo)
 node tools/probe.mjs http://127.0.0.1:4173/ test-results rootbound # sonda su un singolo incontro
 node tools/layouts.mjs http://127.0.0.1:4173/ test-results         # screenshot alle misure CrazyGames
 node tools/codexshot.mjs http://127.0.0.1:4173/ test-results       # Codex su iframe piccoli e touch
@@ -78,12 +92,14 @@ node tools/video.mjs http://127.0.0.1:4173/ landscape release/videos # video 16:
 | `src/sim/echo/` | Echo Forging: dati degli Echi e delle 56 fusioni, registri di vettori, risposte e override, primitive componibili, registratore temporale |
 | `src/world/` | Aree: incontri condivisi (`area.ts`), Grove, Crossing, Rifugio (`refuge.ts`), Stacks (`stacks.ts`) |
 | `src/world/expedition/` | Stanze disegnate a mano (`rooms.ts`), generatore con seed (`gen.ts`), piano della spedizione (`plan.ts`), area e stato della run (`expedition.ts`) |
-| `src/game/` | Salvataggio versionato (v3, con migrazioni) e regole della progressione permanente (`meta.ts`) |
+| `src/game/` | Salvataggio versionato (v4, con migrazioni) e regole della progressione permanente (`meta.ts`) |
+| `src/story/` | Capitolo Uno come dati: dialoghi, scene, Echo Memories (`script.ts`), stato della storia nel salvataggio (`state.ts`), obiettivo principale (`quests.ts`), posizionamento nelle aree (`place.ts`). Senza Phaser |
 | `src/i18n/` | Localizzazione in stile gettext (`L()`/`N()`) con il catalogo italiano |
 | `src/art/` | Tutta la pixel art, generata a runtime (nessun file immagine), inclusi il Rifugio e l'Archivist |
 | `src/render/` | Ponte simulazione → Phaser: sprite interpolati, profondità 2.5D, preavvisi, residui, effetti, atmosfera |
 | `src/audio/` | Effetti e musica sintetizzati in WebAudio: temi di Grove, Crossing, Rifugio, spedizione e Archivist, con strati di combattimento e boss |
-| `src/ui/` | Interfaccia DOM: HUD, Codex, finestre del Rifugio (`RefugeUI.ts`), finestre della run (`RunUI.ts`), impostazioni, touch |
+| `src/ui/` | Interfaccia DOM: HUD, Codex, finestre del Rifugio (`RefugeUI.ts`), finestre della run (`RunUI.ts`), dialoghi e sottotitoli (`StoryUI.ts`), Diario (`JournalUI.ts`), impostazioni, touch |
+| `src/scenes/` | `BootScene` (arte a runtime, prologo per una partita nuova), `GameScene` (un'area per volta), `Director` (scene narrative), `PrologueScene` (chunk separato) |
 | `src/platform/` | Adapter CrazyGames SDK v3, persistenza astratta, telemetria locale di sviluppo |
 
 Documenti:
@@ -95,6 +111,9 @@ Documenti:
 - [docs/PHASE3_REPORT.md](docs/PHASE3_REPORT.md), [docs/PHASE4_REPORT.md](docs/PHASE4_REPORT.md), [docs/PHASE5_REPORT.md](docs/PHASE5_REPORT.md): resoconti delle fasi.
 - [docs/PLAYTEST_RESULTS.md](docs/PLAYTEST_RESULTS.md): procedura dei playtest umani (non ancora eseguiti).
 - [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md): cosa è pronto e cosa resta da fare per il caricamento.
+- [docs/STORY_BIBLE.md](docs/STORY_BIBLE.md), [docs/NARRATIVE_FLOW.md](docs/NARRATIVE_FLOW.md): canone e percorso del Capitolo Uno.
+- [docs/CINEMATIC_SYSTEM.md](docs/CINEMATIC_SYSTEM.md): scene dichiarative, dialoghi, Echo Memories.
+- [docs/SOUNDTRACK_PLAN.md](docs/SOUNDTRACK_PLAN.md): leitmotiv, cue sheet, specifiche per un compositore.
 
 ## Licenze
 Codice, grafica, musica ed effetti sonori sono originali di questo progetto. Font: Pixelify Sans (SIL OFL 1.1), licenza in `public/licenses/`.

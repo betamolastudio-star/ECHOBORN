@@ -20,7 +20,7 @@ export function lyraSpot(area: string, save: SaveData): [number, number] | null 
     if (save.encounters.includes('hollow') && !save.story.seen.includes('talk:lyra.hollow')) return [40, 17];
     return null;
   }
-  if (area === 'crossing') return [34, 45];
+  if (area === 'crossing') return save.story.seen.includes('scene:ruins') ? [34, 45] : null;
   if (area === 'refuge') return [31, 21];
   return null;
 }

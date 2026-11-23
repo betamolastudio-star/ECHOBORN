@@ -105,7 +105,12 @@ const check = (name, ok, detail) => {
   const swung = page.waitForFunction(() => window.__echoborn.world.player.state === 'attack', null, { timeout: 3000, polling: 'raf' }).then(() => 'attack').catch(() => 'none');
   await page.touchscreen.tap(ax, ay);
   const st = await swung;
-  check('touch.strike', st === 'attack', { state: st });
+  const why = await page.evaluate(([x, y]) => {
+    const e = window.__echoborn;
+    const el = document.elementFromPoint(x, y);
+    return { at: el ? `${el.tagName}.${el.className}` : null, cine: e.scene.cinematic, modal: !!document.querySelector('.veil'), input: e.scene.s.input.enabled, pstate: e.world.player.state, frozen: e.world.player.frozen, tile: [Math.round(e.world.player.x / 16), Math.round(e.world.player.y / 16)], seen: e.save.story.seen };
+  }, [ax, ay]);
+  check('touch.strike', st === 'attack', { state: st, ...(st === 'attack' ? {} : why) });
   await ctx.close();
 }
 

@@ -1,4 +1,50 @@
-# QA — Fase 5 (release candidate CrazyGames)
+# QA — Fase 6 (*The Forgotten Futures*: storia e cinematiche)
+
+Data: 2026-11-23. Branch `phase-6`, partito dal tag `phase-5-done`. Build di produzione su `vite preview` (porta 4180), Chrome headless con rendering software.
+
+## Test logici: 122/122
+I 116 della Fase 5, più `tests/story.test.ts` (6):
+- migrazione del salvataggio v3→v4 senza perdite;
+- round trip e dati ostili;
+- idempotenza di scene, memorie, incontri e scelte;
+- obiettivo principale dall'inizio alla fine;
+- integrità di dialoghi e scene (attori, lunghezza delle righe, scelte);
+- Echo Memories su terreno calpestabile.
+
+Typecheck pulito. Italiano: 736/736 stringhe.
+
+## Playwright narrativo: `tools/e2e-story.mjs`
+Fixture dichiarate per scenario. Gli input dentro le scene sono veri (tasti, clic, tocco).
+
+| # | Scenario | Fixture | Esito |
+|---|---|---|---|
+| 1 | Prologo visto per intero, partita nuova | nessuna | ✅ 28,4 s fino al gioco |
+| 2 | Prologo saltato subito | nessuna | ✅ 1,1 s fino al gioco |
+| 3 | Prologo rivisto dal menu di pausa | salvataggio nella Grove | ✅ |
+| 4 | Primo incontro con Lyra, camminando nel trigger | primo Echo concesso | ✅ |
+| 5 | Echo Memory completa, poi saltata | posizione nella radura | ✅ (20 s la memoria completa) |
+| 6 | Rovine della Crossing all'arrivo | salvataggio dopo la Grove | ✅ |
+| 7 | Cavaliere: scena d'ingresso, sconfitta, memoria del ponte, Watcher | Cavaliere abbattuto via `die()` | ✅ |
+| 8 | Orren, poi Lyra nel Rifugio, poi il Diario | salvataggio nel Rifugio | ✅ |
+| 9 | Archivist: ingresso, sconfitta, Esc fermo alla scelta, *Let it rest*, finale, risposta condizionale di Lyra | Archivist abbattuto via `die()` | ✅ |
+| 10 | Pagina ricaricata durante l'Ultima Pagina: scelta riproposta, ricompensa pagata una volta | — | ✅ scelta riproposta nel Rifugio, ricompensa pagata 1 volta |
+| 11 | Dialogo in italiano a 800×450, dentro il riquadro | lingua italiana | ✅ 5 righe, nessuna fuori dal riquadro |
+
+In ogni scenario, alla fine, il giocatore si muove e l'input è attivo. Errori di console: 0.
+
+## Regressione del gameplay
+- `tools/e2e-p5.mjs` (touch, salvataggio e ripresa, salvataggio corrotto, percorsi di fallimento, "Set out again"): 12/12 superati.
+- `tools/dbg-run.mjs`: Hunt, Lost e Surge completate.
+
+## Revisione del codice
+Skill code-review, livello high, `phase-5-done..phase-6`: 8 segnalazioni, tutte corrette. Elenco in [PHASE6_REPORT.md](PHASE6_REPORT.md), sezione 15.
+
+## Checklist per i tester (storia)
+In [PLAYTEST_RESULTS.md](PLAYTEST_RESULTS.md), sezione "Capitolo Uno".
+
+---
+
+# Storico: Fase 5 (release candidate CrazyGames)
 
 Data: 2026-11-23. Build: Phaser 3.90.0, Vite 8, TypeScript 5.9. Branch `phase-5`, partito dal tag `phase-4-done`.
 Tutte le verifiche nel browser usano la build di produzione (`vite preview` sulla porta 4180) e Chrome headless con rendering software (SwiftShader, 13–30 FPS con la macchina carica).

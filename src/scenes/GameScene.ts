@@ -161,6 +161,7 @@ export class GameScene extends Phaser.Scene {
       world: () => host.area.world,
       persist: () => host.persist(true),
       setCinematic: (on) => host.setCinematic(on),
+      busyElsewhere: () => ui.modal || host.menuOpen || host.leaving,
       get camTarget() {
         return host.camTarget;
       },
@@ -800,7 +801,7 @@ export class GameScene extends Phaser.Scene {
     if (!choiceOf(save, 'memory')) {
       // the choice is the player's: skipping the scene stops at it
       await this.director.play(SCENES['scene:lastpage']);
-      this.leaveTo('refuge', { ending: true, mendFrom });
+      this.leaveTo('refuge', save.story.ending ? {} : { ending: true, mendFrom });
       return;
     }
     this.mustAnswer = true;
@@ -868,9 +869,17 @@ export class GameScene extends Phaser.Scene {
 
   /** The prologue again, from the pause menu, over the paused game. */
   private async replayPrologue(): Promise<void> {
-    const { PrologueScene } = await import('./PrologueScene.ts');
-    if (!this.scene.manager.keys['prologue']) this.scene.add('prologue', PrologueScene, false);
     this.setCinematic(true);
+    let PrologueScene: typeof import('./PrologueScene.ts').PrologueScene;
+    try {
+      ({ PrologueScene } = await import('./PrologueScene.ts'));
+    } catch (err) {
+      console.error('[echoborn] prologue unavailable', err);
+      this.setCinematic(false);
+      this.s.ui.hint(L('The prologue could not be loaded. Check your connection and try again.'), 4000);
+      return;
+    }
+    if (!this.scene.manager.keys['prologue']) this.scene.add('prologue', PrologueScene, false);
     this.scene.launch('prologue', {
       replay: true,
       onDone: () => {
@@ -892,7 +901,7 @@ export class GameScene extends Phaser.Scene {
   /** Scenes that play when you arrive somewhere for the first time. */
   private storyOnEnter(areaId: AreaId): void {
     const { save } = this.s;
-    if (areaId === 'crossing' && !hasSeen(save, 'scene:ruins') && !save.bosses.includes('knight')) this.time.delayedCall(900, () => void this.director.play(SCENES['scene:ruins']));
+    if (areaId === 'crossing' && !hasSeen(save, 'scene:ruins') && !save.bosses.includes('knight')) this.time.delayedCall(900, () => void this.director.play(SCENES['scene:ruins']).then(() => this.placeLyra()));
   }
 
   /** Walk-in triggers, checked every frame of play. */
@@ -903,8 +912,10 @@ export class GameScene extends Phaser.Scene {
     const tx = p.x / TILE;
     const ty = p.y / TILE;
     if (this.area.id !== 'grove') return;
+    // never in the middle of a fight
+    if (this.area.world.enemies.some((e) => e.active && !e.dead && !e.passive)) return;
     if (!hasSeen(save, 'scene:lyra') && p.owned.has('ember') && tx > 9.5 && tx < 15) void this.director.play(SCENES['scene:lyra']).then(() => this.placeLyra());
-    else if (!hasSeen(save, 'scene:watcher.gap') && p.owned.has('blink') && tx > 27 && tx < 31.5 && ty > 16 && ty < 24) void this.director.play(SCENES['scene:watcher.gap']);
+    else if (!hasSeen(save, 'scene:watcher.gap') && p.owned.has('blink') && save.encounters.includes('meadow') && tx > 27 && tx < 31.5 && ty > 16 && ty < 24) void this.director.play(SCENES['scene:watcher.gap']);
   }
 
   /** Puts Lyra where the story wants her now (after a scene or a cleared fight). */
@@ -1139,6 +1150,7 @@ export class GameScene extends Phaser.Scene {
       });
       return;
     }
+    this.s.audio.setBossPhase(0);
     ui.fade(true, N('The echo fades...'));
     this.time.delayedCall(700, () => {
       const a = this.area;

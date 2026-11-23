@@ -220,7 +220,7 @@ export type Step =
   | { k: 'talk'; id: string }
   | { k: 'sfx'; id: string }
   | { k: 'music'; track: string }
-  | { k: 'fx'; t: 'rift' | 'upgrade' | 'spawn' | 'blink'; x: number; y: number }
+  | { k: 'fx'; t: 'rift' | 'upgrade' | 'spawn'; x: number; y: number }
   | { k: 'shake'; a: number; s: number }
   | { k: 'title'; text: string; sub?: string; s: number };
 

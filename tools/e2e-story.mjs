@@ -119,7 +119,7 @@ await run('prologue.replay', async () => {
 
 // 4. meeting Lyra (real walking into the trigger after the first echo)
 await run('lyra.meet', async () => {
-  const { ctx, page } = await open('area=grove&at=8,19&echoes=ember', baseSave({ area: 'grove', completed: false, owned: [], slots: [null, null] }));
+  const { ctx, page } = await open('area=grove&at=8,19&echoes=ember', baseSave({ area: 'grove', completed: false, owned: [], slots: [null, null], encounters: ['ember'] }));
   await ready(page, 'grove');
   await page.keyboard.down('KeyD');
   const started = await waitCine(page);
@@ -305,7 +305,7 @@ await run('reload.during.lastpage', async () => {
 
 // 14. Italian: the same scene, in Italian, fits the dialogue box
 await run('italian.dialogue', async () => {
-  const { ctx, page } = await open('area=grove&at=8,19&echoes=ember&lang=it', baseSave({ area: 'grove', completed: false, owned: [], slots: [null, null], settings: { locale: 'it' } }), { lang: 'it', viewport: { width: 800, height: 450 } });
+  const { ctx, page } = await open('area=grove&at=8,19&echoes=ember&lang=it', baseSave({ area: 'grove', completed: false, owned: [], slots: [null, null], encounters: ['ember'], settings: { locale: 'it' } }), { lang: 'it', viewport: { width: 800, height: 450 } });
   await ready(page, 'grove');
   await page.keyboard.down('KeyD');
   await waitCine(page);

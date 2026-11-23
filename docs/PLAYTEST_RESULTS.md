@@ -57,6 +57,35 @@ I dati restano locali: nessun dato personale, nessun invio a server.
 
   Le correzioni vanno cercate nel ritmo e nella chiarezza, mai allungando artificialmente le spedizioni.
 
+## Capitolo Uno: checklist narrativa (Fase 6)
+Si aggiunge alla procedura sopra. Il giocatore parte da una partita nuova, così vede il prologo.
+
+**Durante la sessione**, il facilitatore annota con il minuto:
+1. Se il prologo viene saltato, e dopo quanti secondi.
+2. Se una scena o un dialogo viene saltato, quale.
+3. Le reazioni alla memoria del ponte ("Keep It Lit") e alla scelta finale.
+4. Quante Echo Memories facoltative trova il giocatore da solo, su 6.
+5. Se il giocatore apre il Diario, e quando.
+
+**Dalla console**, a fine sessione:
+```js
+echobornTelemetry.current().milestones   // tempi di gioco
+JSON.parse(localStorage['echoborn.save.v1']).story   // scene viste, memorie, scelta
+```
+
+**Domande finali** (da 1 a 5, più una frase):
+1. Sapresti raccontare in due frasi cosa è successo al mondo?
+2. Chi è Ilo, secondo te?
+3. Quale personaggio ricordi, e perché?
+4. Le scene erano troppo lunghe, giuste o troppo brevi? Le hai saltate?
+5. C'è stato un momento che ti ha colpito?
+6. La musica: la ricordi? Ti ha accompagnato o ti ha stancato?
+7. L'Archivist ti è sembrato un cattivo, o qualcosa di diverso?
+8. Cosa hai scelto alla fine, e perché?
+9. Vorresti sapere cosa succede nel Capitolo Due?
+
+**Da misurare**: durata totale fino alla fine del capitolo (obiettivo di progetto: 30–45 minuti), con media e mediana.
+
 ## Risultati
 *Nessuno ancora: da compilare dopo i playtest reali.*
 

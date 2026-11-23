@@ -10,7 +10,7 @@ Il caricamento sul portale **non** è stato fatto: lo fa lo sviluppatore, con il
 ## Build
 - ✅ `release/ECHOBORN-CrazyGames.zip`: contenuto di `dist/`, con `index.html` alla radice, percorsi relativi, nessun sorgente, nessuna mappa, nessun segreto. Esito del controllo automatico: `release/package-check.json` (`node tools/release.mjs`).
 - ✅ Build estratta, servita come sito statico e avviata in Chrome senza errori né richieste fallite (screenshot `release/smoke-extracted-build.png`).
-- ✅ Dimensioni: download iniziale circa 1,6 MB, molto sotto i 20 MB della homepage mobile e i 50 MB del limite; 7 file, contro un limite di 1.500.
+- ✅ Dimensioni (Fase 6): download iniziale circa 1,7 MB (zip 499 KB), molto sotto i 20 MB della homepage mobile e i 50 MB del limite; 8 file (incluso il chunk del prologo, 6,7 KB), contro un limite di 1.500.
 - ⚠️ Compressione: CrazyGames richiede build compresse (Brotli o Gzip); di solito la applica il portale al caricamento. Verificarlo nell'anteprima del portale.
 
 ## SDK e requisiti

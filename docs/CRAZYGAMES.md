@@ -1,4 +1,21 @@
-# CrazyGames — conformità e materiali (aggiornato alla Fase 5)
+# CrazyGames — conformità e materiali (aggiornato alla Fase 6)
+
+## Fase 6: storia e cinematiche
+Documentazione SDK e requisiti tecnici riletti il **2026-11-23**:
+- `gameplayStop` a ogni interruzione ("every game break: entering a menu, … pausing the game");
+- nessuna chiamata alla perdita di focus;
+- dimensione iniziale misurata fino al primo `gameplayStart`.
+
+| Tema | Scelta |
+|---|---|
+| Prologo (partita nuova) | `loadingStop` quando compare; il primo `gameplayStart` arriva quando il controllo passa al giocatore, dopo il prologo (circa 23 s) o subito dopo lo skip (circa 1 s). Non lo anticipo per migliorare le metriche |
+| Download iniziale | Il prologo è un chunk di 6,7 KB caricato solo per una partita nuova; bundle principale 1,65 MB (471 KB gzip). Nessun file audio o immagine |
+| Scene narrative e dialoghi | Trattati come pausa del gameplay (`gameplayStop` all'inizio, `gameplayStart` alla fine). La documentazione non cita le cinematiche: è una deduzione dalla regola "every game break" |
+| Primo minuto | Nessun dialogo obbligatorio prima del primo combattimento; ogni scena si salta con Esc o col pulsante Skip, anche al tocco |
+| Pubblicità | Invariata: nessuna nel Basic Launch |
+| Salvataggi | v4 con migrazione da v3 testata; nessun progresso perso |
+| Da osservare dopo il lancio | Tasso di skip del prologo e conversione nel primo minuto. Se il prologo pesa, si può accorciare o spostare nel menu senza toccare il resto |
+
 
 Fonte: documentazione ufficiale riletta il **2026-11-21**. Pagine lette:
 - requirements/technical, requirements/gameplay, requirements/ads;

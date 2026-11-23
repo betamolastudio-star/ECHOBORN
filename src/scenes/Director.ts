@@ -27,6 +27,8 @@ export interface DirectorHost {
   world(): World;
   persist(): void;
   setCinematic(on: boolean): void;
+  /** A menu, a card or a transition owns the screen: scenes wait for it. */
+  busyElsewhere(): boolean;
   /** World-space camera target while a scene runs; null hands the camera back. */
   camTarget: { x: number; y: number } | null;
 }
@@ -62,6 +64,8 @@ export class Director {
   private actors = new Map<string, Actor>();
   private idleTimer: Phaser.Time.TimerEvent | null = null;
   private idleFrame = 0;
+  private destroyed = false;
+  private talkOpen = false;
 
   constructor(host: DirectorHost) {
     this.host = host;
@@ -115,7 +119,26 @@ export class Director {
     void this.host.story.subtitle(line, seconds);
   }
 
+  /** Resolves when no menu or card is open (checked every 100 ms). */
+  private whenFree(): Promise<void> {
+    if (!this.host.busyElsewhere()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const ev = this.host.scene.time.addEvent({
+        delay: 100,
+        loop: true,
+        callback: () => {
+          if (this.destroyed || !this.host.busyElsewhere()) {
+            ev.remove();
+            resolve();
+          }
+        },
+      });
+    });
+  }
+
   private async run(c: Cinematic): Promise<void> {
+    await this.whenFree();
+    if (this.destroyed) return;
     const { save, story } = this.host;
     this.running++;
     this.skipped = false;
@@ -129,16 +152,22 @@ export class Director {
     const removeSkip = story.skip(() => this.skip());
     this.idleTimer = this.host.scene.time.addEvent({ delay: 480, loop: true, callback: () => this.animateIdle() });
     try {
-      for (const st of c.steps) await this.step(st);
+      for (const st of c.steps) {
+        if (this.destroyed) break;
+        await this.step(st);
+      }
     } catch (err) {
       console.error('[echoborn] scene failed, handing control back', c.id, err);
     } finally {
       removeSkip();
-      this.cleanup();
-      markSeen(save, c.id);
-      this.host.persist();
       this.running--;
-      if (this.running === 0) this.host.setCinematic(false);
+      // a scene cut short by an area change leaves the next area alone
+      if (!this.destroyed) {
+        this.cleanup();
+        markSeen(save, c.id);
+        this.host.persist();
+        if (this.running === 0) this.host.setCinematic(false);
+      }
     }
   }
 
@@ -265,7 +294,10 @@ export class Director {
           return;
         }
         const signal = { skipped: this.skipped };
+        this.talkOpen = true;
         const picked = await story.talk(talk, { seen: hasSeen(this.host.save, st.id), signal });
+        this.talkOpen = false;
+        if (this.destroyed) return;
         if (talk.choice && picked) choose(this.host.save, talk.choice.key, picked);
         markSeen(this.host.save, st.id);
         this.host.persist();
@@ -314,5 +346,7 @@ export class Director {
   destroy(): void {
     this.skip();
     this.cleanup();
+    this.destroyed = true;
+    if (this.talkOpen) this.host.ui.closeModal();
   }
 }

@@ -21,7 +21,7 @@ export function lyraSpot(area: string, save: SaveData): [number, number] | null 
     return null;
   }
   if (area === 'crossing') return [34, 45];
-  if (area === 'refuge') return [28, 22];
+  if (area === 'refuge') return [31, 21];
   return null;
 }
 

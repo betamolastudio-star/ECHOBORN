@@ -231,9 +231,17 @@ body.cinematic .toast {
 .story-title.on {
   opacity: 1;
 }
+/* a soft dark field behind the words, so they read over any scene */
+.story-title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(60% 34% at 50% 50%, rgba(6, 6, 16, 0.78), rgba(6, 6, 16, 0.25) 70%, transparent);
+}
 .story-title small {
   color: var(--brass-l);
-  font-size: 1em;
+  font-size: 1.15em;
   letter-spacing: 0.08em;
 }
 .story-title b {

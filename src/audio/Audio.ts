@@ -29,6 +29,10 @@ export class Audio {
   private track: MusicTrack | 'none' = 'none';
   /** Music cut (the prologue's Fracture): the sequencer keeps time but plays nothing. */
   private silent = false;
+  private eighth = 0.3;
+  /** Archivist fight: 0 none, 1 mysterious, 2 percussion, 3 the main theme transformed. */
+  private bossPhase = 0;
+  private pendingBossPhase = 0;
   private bossBus!: GainNode;
   /** Listener position for panning (camera centre). */
   listener = { x: 0, y: 0 };
@@ -122,6 +126,11 @@ export class Audio {
     this.master.gain.setTargetAtTime(m, t, 0.02);
     this.sfxBus.gain.setTargetAtTime(this.sfxVol * 0.9, t, 0.02);
     this.musicBus.gain.setTargetAtTime(this.musicVol * 0.55, t, 0.05);
+  }
+
+  /** Sets the Archivist music level; the change lands on the next bar line, never mid-phrase. */
+  setBossPhase(p: number): void {
+    this.pendingBossPhase = p;
   }
 
   /** 0 = exploration, 1 = full combat layer. */
@@ -490,6 +499,7 @@ export class Audio {
 
   playTrack(t: MusicTrack): void {
     this.silent = false;
+    if (t !== 'archivist') this.bossPhase = this.pendingBossPhase = 0;
     if (this.track !== t) this.step = 0;
     this.track = t;
     if (this.ctx) this.startSequencer();
@@ -506,18 +516,22 @@ export class Audio {
     if (!c || this.paused || c.state !== 'running') return;
     this.intensity += (this.targetIntensity - this.intensity) * 0.05;
     this.combatBus.gain.setTargetAtTime(Math.min(1, this.intensity), c.currentTime, 0.3);
-    this.bossBus.gain.setTargetAtTime(Math.max(0, this.intensity - 1), c.currentTime, 0.4);
+    // the Archivist's first phase keeps its drums low: tension that grows, not a wall of sound
+    const bossLevel = this.track === 'archivist' && this.bossPhase === 1 ? 0.35 : 1;
+    this.bossBus.gain.setTargetAtTime(Math.max(0, this.intensity - 1) * bossLevel, c.currentTime, 0.4);
     const eighth = 60 / (this.track === 'crossing' ? 84 : this.track in TRACKS ? TRACKS[this.track as keyof typeof TRACKS].bpm : 92) / 2;
+    this.eighth = eighth;
     while (this.nextNoteTime < c.currentTime + 0.2) {
-      if (!this.silent) this.playStep(this.step, this.nextNoteTime - c.currentTime);
+      if (this.step % 8 === 0) this.bossPhase = this.pendingBossPhase;
+      if (!this.silent) this.playStep(this.step, this.nextNoteTime - c.currentTime, eighth);
       this.nextNoteTime += eighth;
       this.step = (this.step + 1) % 128; // 16 bars of 8 eighths
     }
   }
 
-  private playStep(step: number, when: number): void {
+  private playStep(step: number, when: number, eighth = this.eighth): void {
     const t = this.track === 'none' ? 'grove' : this.track;
-    if (t === 'refuge' || t === 'expedition' || t === 'archivist') return this.playTable(TRACKS[t], step, when);
+    if (t in TRACKS) return this.playTable(TRACKS[t as keyof typeof TRACKS], step, when, eighth);
     const bar = Math.floor(step / 8) % 8;
     const beat = step % 8;
     const crossing = this.track === 'crossing';
@@ -545,8 +559,9 @@ export class Audio {
     // melody (second half of the 16-bar loop is livelier)
     const MEL = crossing
       ? [
-          [76, 0, 0, 77, 0, 0, 76, 0],
-          [72, 0, 0, 0, 74, 0, 0, 0],
+          // the main theme with a flattened second: it never quite sits still
+          [71, 0, 76, 0, 77, 79, 0, 0],
+          [77, 0, 0, 76, 0, 0, 0, 0],
           [74, 0, 0, 77, 0, 76, 0, 74],
           [71, 0, 0, 0, 0, 0, 0, 0],
           [79, 0, 77, 0, 76, 0, 0, 77],
@@ -555,8 +570,9 @@ export class Audio {
           [76, 0, 0, 0, 0, 0, 0, 0],
         ]
       : [
-      [69, 0, 72, 0, 74, 0, 0, 69],
-      [65, 0, 67, 69, 0, 0, 65, 0],
+      // the main theme, quietly: A D E F, then E D
+      [69, 0, 74, 0, 76, 77, 0, 0],
+      [76, 0, 0, 74, 0, 0, 69, 0],
       [67, 0, 64, 0, 67, 69, 72, 0],
       [69, 0, 0, 0, 67, 0, 64, 0],
       [74, 0, 72, 0, 69, 0, 72, 74],
@@ -600,8 +616,29 @@ export class Audio {
     if (beat === 7) this.hiss(0.2, 0.15, 'bandpass', 900, 2400, when, 0, 2, bb);
   }
 
-  /** Plays one eighth of a table-driven track (Refuge, Expedition, Archivist). */
-  private playTable(tr: TrackDef, step: number, when: number): void {
+  /** One melody note (with its echo when the track asks for it). */
+  private lead(tr: TrackDef, n: number, when: number, vol: number): void {
+    const o = this.ctx!;
+    const t = o.currentTime + when;
+    const osc = o.createOscillator();
+    osc.type = tr.lead;
+    osc.frequency.value = mtof(n);
+    const flt = o.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = tr.leadCut;
+    const g = o.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + tr.leadLen);
+    osc.connect(flt).connect(g);
+    g.connect(this.musicBus);
+    g.connect(this.delayIn);
+    osc.start(t);
+    osc.stop(t + tr.leadLen + 0.1);
+  }
+
+  /** Plays one eighth of a table-driven track. */
+  private playTable(tr: TrackDef, step: number, when: number, eighth = this.eighth): void {
     const bar = Math.floor(step / 8) % 8;
     const beat = step % 8;
     const chord = tr.chords[bar % tr.chords.length];
@@ -609,25 +646,12 @@ export class Audio {
     const music = this.musicBus;
     if (beat === 0) for (const n of chord) this.tone(tr.pad, mtof(n), mtof(n), tr.padLen, tr.padVol, when, 0, music);
     if (tr.bassBeats.includes(beat)) this.tone('sine', mtof(root), mtof(root), beat === 0 ? 1.1 : 0.45, 0.12, when, 0, music);
-    const n = tr.melody[bar % tr.melody.length][beat];
+    // the Archivist's third phase turns its melody into the main theme
+    const mel = this.track === 'archivist' && this.bossPhase >= 3 && tr.melody3 ? tr.melody3 : tr.melody;
+    const n = mel[bar % mel.length][beat];
     if (n && (Math.floor(step / 64) === 1 || bar < tr.melodyBars)) {
-      const o = this.ctx!;
-      const t = o.currentTime + when;
-      const osc = o.createOscillator();
-      osc.type = tr.lead;
-      osc.frequency.value = mtof(n);
-      const flt = o.createBiquadFilter();
-      flt.type = 'lowpass';
-      flt.frequency.value = tr.leadCut;
-      const g = o.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(tr.leadVol, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + tr.leadLen);
-      osc.connect(flt).connect(g);
-      g.connect(music);
-      g.connect(this.delayIn);
-      osc.start(t);
-      osc.stop(t + tr.leadLen + 0.1);
+      this.lead(tr, n, when, tr.leadVol);
+      if (tr.echo) this.lead(tr, n - 12, when + eighth * 3, tr.leadVol * 0.38);
     }
     if (tr.shaker && beat % 2 === 1) this.hiss(0.04, 0.022, 'highpass', 7000, 6000, when, 0.2, 1, music);
     if (tr.pluck && beat % 2 === 0) this.tone('triangle', mtof(chord[(beat / 2) % chord.length] + 12), mtof(chord[(beat / 2) % chord.length] + 12), 0.18, 0.025, when, beat % 4 ? 0.3 : -0.3, music);
@@ -640,6 +664,12 @@ export class Audio {
     this.tone('sawtooth', mtof(root + 12), mtof(root + 12), 0.1, 0.03, when, 0, bb);
     if (beat % 2 === 0) this.tone('sine', 90, 35, 0.25, 0.35, when, 0, bb);
     if (beat === 7 || (t2(tr) && beat === 3)) this.hiss(0.2, 0.15, 'bandpass', 900, 2400, when, 0, 2, bb);
+    // Archivist phase 2+: a driving snare and low toms join
+    if (this.track === 'archivist' && this.bossPhase >= 2) {
+      if (beat === 2 || beat === 6) this.hiss(0.14, 0.14, 'bandpass', 1600, 1200, when, 0, 1.2, bb);
+      if (beat === 5) this.tone('sine', 140, 70, 0.22, 0.25, when, -0.3, bb);
+      if (beat === 7) this.tone('sine', 110, 55, 0.22, 0.25, when, 0.3, bb);
+    }
   }
 }
 
@@ -662,10 +692,14 @@ interface TrackDef {
   leadLen: number;
   shaker: boolean;
   pluck: boolean;
+  /** The melody answers itself: each note returns three eighths later, an octave lower. */
+  echo?: boolean;
+  /** A different melody for the Archivist's last phase (the main theme, transformed). */
+  melody3?: number[][];
 }
 
 /** Original compositions, written as data. */
-const TRACKS: Record<'refuge' | 'expedition' | 'archivist', TrackDef> = {
+const TRACKS: Record<'refuge' | 'expedition' | 'archivist' | 'theme' | 'memory', TrackDef> = {
   // The Hollow Refuge: warm, slow, a lullaby in F major with a music-box lead
   refuge: {
     bpm: 72,
@@ -677,8 +711,9 @@ const TRACKS: Record<'refuge' | 'expedition' | 'archivist', TrackDef> = {
     ],
     roots: [41, 38, 34, 36],
     melody: [
-      [72, 0, 0, 74, 76, 0, 0, 0],
-      [74, 0, 72, 0, 69, 0, 0, 0],
+      // the main theme in F: C F G A, then G F — home
+      [72, 0, 77, 0, 79, 81, 0, 0],
+      [79, 0, 0, 77, 0, 0, 0, 0],
       [70, 0, 72, 0, 74, 0, 70, 0],
       [72, 0, 0, 0, 0, 0, 0, 0],
       [77, 0, 76, 0, 74, 0, 72, 0],
@@ -697,6 +732,7 @@ const TRACKS: Record<'refuge' | 'expedition' | 'archivist', TrackDef> = {
     leadLen: 0.9,
     shaker: false,
     pluck: true,
+    echo: true,
   },
   // Expeditions: driving, D dorian, a restless square lead
   expedition: {
@@ -730,6 +766,76 @@ const TRACKS: Record<'refuge' | 'expedition' | 'archivist', TrackDef> = {
     shaker: true,
     pluck: false,
   },
+  // ECHOBORN main theme (title, prologue): D minor opening toward F; piano-like lead, harp arpeggio, echo
+  theme: {
+    bpm: 76,
+    chords: [
+      [50, 53, 57, 62],
+      [46, 50, 53, 58],
+      [48, 53, 57, 60],
+      [48, 52, 55, 60],
+      [50, 53, 57, 62],
+      [46, 50, 53, 58],
+      [43, 50, 55, 58],
+      [45, 49, 52, 57],
+    ],
+    roots: [38, 34, 41, 36, 38, 34, 31, 33],
+    melody: [
+      [69, 0, 74, 0, 76, 77, 0, 0],
+      [76, 0, 0, 74, 0, 0, 0, 0],
+      [70, 0, 74, 0, 77, 79, 0, 0],
+      [77, 0, 0, 76, 0, 0, 72, 0],
+      [69, 0, 74, 0, 76, 77, 0, 79],
+      [81, 0, 0, 79, 0, 77, 0, 0],
+      [79, 0, 77, 0, 74, 0, 76, 0],
+      [73, 0, 0, 0, 76, 0, 0, 0],
+    ],
+    melodyBars: 8,
+    bassBeats: [0, 4],
+    pad: 'sine',
+    padLen: 3.8,
+    padVol: 0.035,
+    lead: 'triangle',
+    leadCut: 2600,
+    leadVol: 0.042,
+    leadLen: 1.3,
+    shaker: false,
+    pluck: true,
+    echo: true,
+  },
+  // "A Memory Remains" (Echo Memories, the Last Page, the ending): slow, a music box, unresolved
+  memory: {
+    bpm: 62,
+    chords: [
+      [53, 57, 60, 64],
+      [50, 53, 57, 62],
+      [46, 50, 53, 58],
+      [48, 53, 55, 60],
+    ],
+    roots: [41, 38, 34, 36],
+    melody: [
+      [72, 0, 77, 0, 79, 81, 0, 0],
+      [79, 0, 0, 77, 0, 0, 0, 0],
+      [70, 0, 74, 0, 77, 0, 0, 0],
+      [76, 0, 0, 0, 0, 0, 0, 0],
+      [72, 0, 77, 0, 79, 81, 0, 84],
+      [81, 0, 0, 79, 0, 0, 0, 0],
+      [77, 0, 74, 0, 72, 0, 0, 0],
+      [79, 0, 0, 0, 0, 0, 0, 0],
+    ],
+    melodyBars: 8,
+    bassBeats: [0],
+    pad: 'sine',
+    padLen: 4.4,
+    padVol: 0.03,
+    lead: 'sine',
+    leadCut: 3200,
+    leadVol: 0.04,
+    leadLen: 1.8,
+    shaker: false,
+    pluck: false,
+    echo: true,
+  },
   // The Archivist: dark, chromatic, a pipe-organ pad over a heartbeat bass
   archivist: {
     bpm: 96,
@@ -751,6 +857,17 @@ const TRACKS: Record<'refuge' | 'expedition' | 'archivist', TrackDef> = {
       [69, 0, 0, 0, 0, 0, 0, 0],
     ],
     melodyBars: 4,
+    // phase 3: the main theme in A minor, wide and loud, against the organ
+    melody3: [
+      [64, 0, 69, 0, 71, 72, 0, 0],
+      [71, 0, 0, 69, 0, 0, 64, 0],
+      [65, 0, 69, 0, 72, 74, 0, 0],
+      [72, 0, 0, 71, 0, 0, 68, 0],
+      [76, 0, 81, 0, 83, 84, 0, 86],
+      [88, 0, 0, 86, 0, 84, 0, 0],
+      [83, 0, 81, 0, 77, 0, 80, 0],
+      [81, 0, 0, 0, 0, 0, 0, 0],
+    ],
     bassBeats: [0, 1, 4, 5],
     pad: 'sawtooth',
     padLen: 3,

@@ -505,6 +505,8 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'bossPhase':
         if (e.id === 'knight') this.director.bark({ who: 'knight', text: N('…no. That isn’t how it ended.') }, 3);
+        if (e.id === 'archivist2') this.s.audio.setBossPhase(2);
+        if (e.id === 'archivist3') this.s.audio.setBossPhase(3);
         if (e.id === 'archivist2') this.director.bark({ who: 'archivist', text: N('You cannot restore what never was.') }, 3);
         if (e.id === 'archivist3') this.director.bark({ who: 'archivist', text: N('Do you even remember who you were?') }, 3.2);
         if (e.id === 'archivist2') {
@@ -525,6 +527,7 @@ export class GameScene extends Phaser.Scene {
         cg.happytime();
         this.view.victoryPose();
         if (e.id === 'archivist') {
+          audio.setBossPhase(0);
           tele.mark('archivistDefeated');
           this.queueBeat(() => this.archivistDefeated());
         }
@@ -926,6 +929,7 @@ export class GameScene extends Phaser.Scene {
     if (id === 'rootbound' && !hasSeen(save, 'scene:rootbound')) void this.director.play(SCENES['scene:rootbound']);
     if (id === 'c:knight' && !hasSeen(save, 'scene:knight')) void this.director.play(SCENES['scene:knight']);
     if (id === 'archivist') {
+      this.s.audio.setBossPhase(1);
       const line = { who: 'archivist' as const, text: N('Every action leaves a consequence.') };
       if (!hasSeen(save, 'scene:archive')) void this.director.play(SCENES['scene:archive']).then(() => this.director.bark(line, 3));
       else this.director.bark(line, 3);

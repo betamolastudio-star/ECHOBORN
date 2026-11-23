@@ -1,7 +1,8 @@
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { ALL_UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
+import { newStory, parseStory, type StoryState } from '../story/state.ts';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Areas a save can resume in. Expeditions are never resumed: a reload abandons the run. */
 export type SavedArea = 'grove' | 'crossing' | 'refuge' | 'stacks';
@@ -76,7 +77,8 @@ export interface SaveData {
   challenges: string[];
   /** Equipped cosmetic (scarf palette id) or null. */
   cosmetic: string | null;
-  story: { refuge: boolean; archivist: boolean; ending: boolean };
+  /** Story progression (v4 adds scenes seen, memories, characters met, choices). */
+  story: StoryState;
   /** Date key (YYYY-MM-DD) of the last Daily Fracture cleared. */
   daily: string | null;
   runs: { started: number; completed: number; abandoned: number; best: Partial<Record<ModeId, number>>; history: RunRecord[]; active: ActiveRun | null };
@@ -123,7 +125,7 @@ export const newSave = (): SaveData => ({
   rewardsClaimed: [],
   challenges: [],
   cosmetic: null,
-  story: { refuge: false, archivist: false, ending: false },
+  story: newStory(),
   daily: null,
   runs: { started: 0, completed: 0, abandoned: 0, best: {}, history: [], active: null },
   fusionUse: {},
@@ -180,7 +182,6 @@ export function parseSave(raw: string | null): SaveData {
     a && typeof a === 'object' && (ALL_MODES as readonly unknown[]).includes(a.mode) && typeof a.id === 'number' && typeof a.seed === 'number'
       ? { id: a.id, mode: a.mode as ModeId, seed: a.seed, challenge: a.challenge === true, daily: a.daily === true, premod: typeof a.premod === 'string' ? a.premod : null }
       : null;
-  const story = (o.story ?? {}) as Record<string, unknown>;
   const fu = (o.fusionUse ?? {}) as Record<string, unknown>;
   const fusionUse: Record<string, number> = {};
   for (const k of Object.keys(fu)) if (/^[a-z]+>[a-z]+$/.test(k) && typeof fu[k] === 'number') fusionUse[k] = num(fu[k], 0, 0, 1e9);
@@ -218,7 +219,7 @@ export function parseSave(raw: string | null): SaveData {
     rewardsClaimed: [...new Set(strArr(o.rewardsClaimed))].slice(-300),
     challenges: [...new Set(strArr(o.challenges))],
     cosmetic: typeof o.cosmetic === 'string' ? o.cosmetic : null,
-    story: { refuge: story.refuge === true, archivist: story.archivist === true, ending: story.ending === true },
+    story: parseStory(o.story, { intro: o.intro === true, bosses: strArr(o.bosses), version }),
     daily: typeof o.daily === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.daily) ? o.daily : null,
     runs: {
       started: Math.floor(num(r.started, 0, 0, 1e9)),

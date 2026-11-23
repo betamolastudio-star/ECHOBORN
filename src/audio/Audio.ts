@@ -4,7 +4,7 @@
  */
 type Wave = OscillatorType;
 
-export type MusicTrack = 'grove' | 'crossing' | 'refuge' | 'expedition' | 'archivist';
+export type MusicTrack = 'grove' | 'crossing' | 'refuge' | 'expedition' | 'archivist' | 'theme' | 'memory';
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -27,6 +27,8 @@ export class Audio {
   private intensity = 0;
   private targetIntensity = 0;
   private track: MusicTrack | 'none' = 'none';
+  /** Music cut (the prologue's Fracture): the sequencer keeps time but plays nothing. */
+  private silent = false;
   private bossBus!: GainNode;
   /** Listener position for panning (camera centre). */
   listener = { x: 0, y: 0 };
@@ -152,6 +154,7 @@ export class Audio {
     const t = c.currentTime + when;
     const s = c.createBufferSource();
     s.buffer = this.noise;
+    s.loop = dur > 0.45; // long textures (wind) loop the one-second noise
     const f = c.createBiquadFilter();
     f.type = type;
     f.Q.value = q;
@@ -443,6 +446,34 @@ export class Audio {
         this.hiss(0.5, 0.2, 'bandpass', 3000, 300, 0, 0, 1);
         [79, 74, 70].forEach((m, i) => this.tone('triangle', mtof(m), mtof(m), 0.3, 0.06, 0.05 + i * 0.07));
         break;
+      case 'bell': {
+        // a bronze bell: inharmonic partials, long decay
+        const b = 392;
+        this.tone('sine', b, b, 2.8, 0.11 * v, 0, pan);
+        this.tone('sine', b * 2.0, b * 2.0, 2.0, 0.05 * v, 0, pan);
+        this.tone('sine', b * 2.76, b * 2.76, 1.3, 0.035 * v, 0, pan);
+        this.tone('triangle', b * 5.4, b * 5.4, 0.5, 0.018 * v, 0, pan);
+        break;
+      }
+      case 'freeze':
+        // time stops: a glassy fall and a breath of air drawn in
+        this.tone('sine', 2093, 1397, 0.9, 0.05, 0, 0);
+        this.tone('triangle', 3136, 3136, 0.5, 0.025, 0.04, 0.2);
+        this.hiss(0.7, 0.05, 'highpass', 9000, 4000, 0, 0, 1);
+        this.tone('sine', 70, 40, 0.6, 0.18, 0, 0);
+        break;
+      case 'wind':
+        this.hiss(3.2, 0.06, 'bandpass', 380, 900, 0, -0.4, 1.4);
+        this.hiss(2.8, 0.045, 'bandpass', 760, 320, 0.5, 0.4, 1.6);
+        break;
+      case 'memory':
+        // an Echo Memory opens: a soft rising shimmer
+        [76, 79, 83, 88].forEach((m, i) => this.tone('sine', mtof(m), mtof(m), 1.4, 0.03, i * 0.09, i % 2 ? 0.3 : -0.3));
+        this.hiss(1.2, 0.03, 'bandpass', 3000, 6000, 0, 0, 3);
+        break;
+      case 'talk':
+        this.tone('triangle', 660, 620, 0.05, 0.02, 0, 0);
+        break;
       case 'erasure':
         this.tone('sawtooth', 50, 30, 2.2, 0.1);
         this.hiss(2.2, 0.08, 'lowpass', 600, 120, 0, 0, 1);
@@ -452,7 +483,13 @@ export class Audio {
 
   // ------------------------------------------------------------ music
 
+  /** Stops the music at once (a narrative cut); the next playTrack resumes. */
+  stopMusic(): void {
+    this.silent = true;
+  }
+
   playTrack(t: MusicTrack): void {
+    this.silent = false;
     if (this.track !== t) this.step = 0;
     this.track = t;
     if (this.ctx) this.startSequencer();
@@ -472,7 +509,7 @@ export class Audio {
     this.bossBus.gain.setTargetAtTime(Math.max(0, this.intensity - 1), c.currentTime, 0.4);
     const eighth = 60 / (this.track === 'crossing' ? 84 : this.track in TRACKS ? TRACKS[this.track as keyof typeof TRACKS].bpm : 92) / 2;
     while (this.nextNoteTime < c.currentTime + 0.2) {
-      this.playStep(this.step, this.nextNoteTime - c.currentTime);
+      if (!this.silent) this.playStep(this.step, this.nextNoteTime - c.currentTime);
       this.nextNoteTime += eighth;
       this.step = (this.step + 1) % 128; // 16 bars of 8 eighths
     }

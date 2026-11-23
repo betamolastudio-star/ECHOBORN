@@ -357,6 +357,25 @@ export const SCENES: Record<string, Cinematic> = {
   },
 };
 
+/** The end of Chapter One, in the Refuge, after the Heart has mended. */
+SCENES['scene:end'] = {
+  id: 'scene:end',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'cam', x: 25, y: 18.5, s: 1 },
+    { k: 'title', text: N('The Forgotten Futures'), sub: N('Chapter One'), s: 3.4 },
+    { k: 'actor', id: 'w', sprite: 'watcher', x: 33, y: 15, s: 1 },
+    { k: 'cam', x: 31.5, y: 16.5, s: 1.6 },
+    { k: 'wait', s: 1.4 },
+    { k: 'remove', id: 'w', s: 1.2 },
+    { k: 'wait', s: 0.6 },
+    { k: 'title', text: N('Ilo — entry two: not yet written.'), sub: N('The Archive'), s: 3.4 },
+    { k: 'title', text: N('The story continues.'), sub: '', s: 2.4 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
 // ------------------------------------------------------------------ Echo Memories
 
 export interface MemoryDef {
@@ -378,15 +397,15 @@ export const MEMORIES: MemoryDef[] = [
   {
     id: 'mem:grove.lanterns',
     area: 'grove',
-    at: [24, 12],
+    at: [23, 9],
     title: N('Two Lanterns'),
     note: N('Two people lit the same lanterns every evening, in a village the map doesn’t show.'),
     steps: [
-      ghost('a', 'villager', 22, 12),
-      ghost('b', 'keeper', 26, 12, true),
-      { k: 'move', id: 'a', x: 23.2, y: 12, s: 1.2 },
-      { k: 'move', id: 'b', x: 24.8, y: 12, s: 1.2, wait: true },
-      { k: 'fx', t: 'upgrade', x: 24, y: 11.5 },
+      ghost('a', 'villager', 21, 9.2),
+      ghost('b', 'keeper', 25, 9.2, true),
+      { k: 'move', id: 'a', x: 22.2, y: 9.2, s: 1.2 },
+      { k: 'move', id: 'b', x: 23.8, y: 9.2, s: 1.2, wait: true },
+      { k: 'fx', t: 'upgrade', x: 23, y: 8.5 },
       { k: 'say', line: line('voice', N('Same time tomorrow?'), 'neutral', N('A villager')), s: 2.2 },
       { k: 'say', line: line('voice', N('Same time always.'), 'neutral', N('Another villager')), s: 2.4 },
       { k: 'remove', id: 'a', s: 0.8 },

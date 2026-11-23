@@ -371,7 +371,8 @@ export class Player extends Actor {
       if (!p.interactable) continue;
       const dx = Math.max(0, Math.abs(p.x - this.x) - p.hw);
       const dy = Math.max(0, Math.abs(p.y - this.y) - p.hh);
-      const d = Math.hypot(dx, dy);
+      // ties (standing inside two reaches) go to the nearer centre
+      const d = Math.hypot(dx, dy) + Math.hypot(p.x - this.x, p.y - this.y) * 0.01;
       if (d < bestD) {
         best = p;
         bestD = d;

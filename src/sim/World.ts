@@ -70,6 +70,8 @@ export type GameEvent =
   /** A Refuge station (Forge, Expedition Table, Archive, Heart Crystal, the Archivist's gate). */
   | { t: 'station'; id: string }
   | { t: 'talk'; id: string }
+  /** An Echo Memory crystal was touched. */
+  | { t: 'memory'; id: string }
   | { t: 'secretFound' }
   | { t: 'fragment' }
   | { t: 'archivistRec' }

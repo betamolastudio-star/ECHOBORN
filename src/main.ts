@@ -1,5 +1,6 @@
 import './ui/ui.css';
 import './ui/theme.css';
+import './ui/story.css';
 import Phaser from 'phaser';
 import { Audio } from './audio/Audio.ts';
 import { setServices } from './game/services.ts';

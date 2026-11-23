@@ -559,14 +559,16 @@ export class UI {
     this.open(wrap);
   }
 
-  pause(handlers: { resume: () => void; codex: () => void; settings: () => void; abandon?: () => void; mods?: string[] }): void {
+  pause(handlers: { resume: () => void; codex: () => void; settings: () => void; journal?: () => void; prologue?: () => void; abandon?: () => void; mods?: string[] }): void {
     const card = h('div', 'panel card');
     card.innerHTML = `<h2>${esc(L('Paused'))}</h2><p>${esc(handlers.abandon ? L('Expedition in progress. Leaving it ends the run without rewards; nothing you already own is lost.') : L('Your progress is saved at every lantern and every new echo.'))}</p>
       ${handlers.mods?.length ? `<p><b>${esc(L('Modifiers'))}:</b> ${handlers.mods.map(esc).join(', ')}</p>` : ''}
       <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
         <button class="btn" data-k="resume">${esc(L('Resume'))}</button>
         <button class="btn quiet" data-k="codex">${esc(L('Codex'))}</button>
+${handlers.journal ? `<button class="btn quiet" data-k="journal">${esc(L('Journal'))}</button>` : ''}
         <button class="btn quiet" data-k="settings">${esc(L('Settings'))}</button>
+        ${handlers.prologue ? `<button class="btn quiet" data-k="prologue">${esc(L('Watch the prologue'))}</button>` : ''}
         ${handlers.abandon ? `<button class="btn quiet" data-k="abandon">${esc(L('Abandon expedition'))}</button>` : ''}
       </div>`;
     this.open(card);
@@ -574,6 +576,8 @@ export class UI {
     card.querySelector('[data-k="resume"]')!.addEventListener('click', handlers.resume);
     card.querySelector('[data-k="codex"]')!.addEventListener('click', handlers.codex);
     card.querySelector('[data-k="settings"]')!.addEventListener('click', handlers.settings);
+    if (handlers.journal) card.querySelector('[data-k="journal"]')!.addEventListener('click', handlers.journal);
+    if (handlers.prologue) card.querySelector('[data-k="prologue"]')!.addEventListener('click', handlers.prologue);
   }
 
   settings(s: Settings, apply: (s: Settings) => void, reset: () => void, back: () => void): void {

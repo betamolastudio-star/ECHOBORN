@@ -15,6 +15,7 @@ import type { Player } from '../sim/Player.ts';
 import { Boulder, Bramble, Gate, Lantern, Pickup, Plate, Shrine, Sign, type Prop } from '../sim/props.ts';
 import type { Fx, World } from '../sim/World.ts';
 import { Building, Station, TrainingDummy, Villager } from '../sim/refuge.ts';
+import { Keepsake, MemoryEcho, StoryNpc } from '../sim/story.ts';
 import { CrackedWall, Residue, ResidueSocket } from '../sim/residue.ts';
 import { Altar, RunPortal } from '../sim/runProps.ts';
 import { ELITE_TINT, type EliteTrait } from '../sim/elite.ts';
@@ -91,6 +92,10 @@ export class WorldRenderer {
   wispVisible = true;
   /** 0..1: how much of the Heart Crystal has mended (story progress). */
   heartMend = 0;
+  /** The Last Page was read: the mended Heart keeps a violet vein. */
+  heartVein = false;
+  /** Interaction markers are hidden while a story scene plays. */
+  promptsHidden = false;
   /** Screen-space colour grade (warm light above, cool shade below). */
   private grade: Phaser.GameObjects.Image | null = null;
   /** Soft sun shafts through the canopy (green areas). */
@@ -560,6 +565,14 @@ export class WorldRenderer {
     }
     if (p instanceof RunPortal) return [s.add.image(p.x, p.y, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xa98cff).setScale(2.6).setDepth(D_TOP - 21)];
     if (p instanceof Villager) return [s.add.image(p.x, p.y, 'refuge', `npc${VILLAGER_SPRITE[p.who] ?? 'Kid'}0`).setOrigin(0.5, 1), s.add.image(p.x, p.y, 'fx', 'fx_shadowS').setDepth(D_SHADOW)];
+    if (p instanceof StoryNpc) return [s.add.image(p.x, p.y + 6, 'chars', `${p.who}0`).setOrigin(0.5, 1).setDepth(p.y + 5), s.add.image(p.x, p.y + 5, 'fx', 'fx_shadowS').setDepth(D_SHADOW)];
+    if (p instanceof MemoryEcho)
+      return [s.add.image(p.x, p.y + 6, 'chars', p.recovered ? 'memoryDone' : 'memory0').setOrigin(0.5, 1).setDepth(p.y + 5), s.add.image(p.x, p.y - 6, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xa98cff).setScale(1.3).setDepth(D_TOP - 21)];
+    if (p instanceof Keepsake) {
+      const im = s.add.image(p.x, p.y + 5, 'chars', p.variant === 'lantern' ? 'memLantern' : 'sealedLectern').setOrigin(0.5, 1).setDepth(p.y + 4);
+      if (p.variant === 'lantern') return [im, s.add.image(p.x, p.y - 22, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xa98cff).setScale(1.2).setDepth(D_TOP - 21)];
+      return [im];
+    }
     return [];
   }
 
@@ -626,7 +639,7 @@ export class WorldRenderer {
     } else if (p instanceof Building) {
       if (p.frame === 'heart') {
         v[1].setAlpha(0.32 + Math.sin(this.time * 1.6) * 0.08);
-        v[2].setAlpha(this.heartMend);
+        v[2].setAlpha(this.heartMend).setTint(this.heartVein ? 0xc8a8ff : 0xffffff);
       } else if (p.frame.startsWith('gate')) v[1].setAlpha(p.frame === 'gate3' ? 0.45 + Math.sin(this.time * 3) * 0.15 : 0.12);
       else if (p.frame === 'forge') v[1].setAlpha(0.3 + Math.sin(this.time * 9) * 0.05 + Math.sin(this.time * 23) * 0.03);
     } else if (p instanceof Station) {
@@ -636,6 +649,16 @@ export class WorldRenderer {
       v[0].setFrame(frame).setPosition(Math.round(p.x), Math.round(p.y) + 4).setDepth(p.y).setFlipX(p.facing < 0);
       v[1].setPosition(Math.round(p.x), Math.round(p.y) + 3);
       this.drawPrompt(p.x, p.y - 26, p);
+    } else if (p instanceof StoryNpc) {
+      v[0].setFrame(`${p.who}${Math.floor(this.time * 1.6 + p.id) % 2}`).setFlipX(p.facing < 0);
+      this.drawPrompt(p.x, p.y - 28, p);
+    } else if (p instanceof MemoryEcho) {
+      v[0].setFrame(p.recovered ? 'memoryDone' : `memory${Math.floor(this.time * 5) % 4}`);
+      v[1].setAlpha(p.recovered ? 0.08 : 0.35 + Math.sin(this.time * 3 + p.id) * 0.12);
+      this.drawPrompt(p.x, p.y - 26, p);
+    } else if (p instanceof Keepsake) {
+      if (v[1]) v[1].setAlpha(0.4 + Math.sin(this.time * 2) * 0.1);
+      this.drawPrompt(p.x, p.y - 30, p);
     } else if (p instanceof ResinPod) {
       v[0].setVisible(p.ready).setPosition(p.x, p.y + 5).setDepth(p.y + 4).setScale(1 + Math.sin(this.time * 4 + p.x) * 0.04);
       v[1].setVisible(p.ready).setPosition(p.x, p.y - 2).setAlpha(0.35 + Math.sin(this.time * 4) * 0.1);
@@ -644,6 +667,7 @@ export class WorldRenderer {
 
   /** Small bobbing marker over interactables near the player. */
   private drawPrompt(x: number, y: number, prop?: Prop): void {
+    if (this.promptsHidden) return;
     if (prop && this.world.player.interactTarget(this.world) !== prop) return;
     const by = Math.round(y + Math.sin(this.time * 5) * 1.5);
     this.gTop.fillStyle(0x1a2a35, 0.9).fillRect(x - 3, by - 4, 7, 7);

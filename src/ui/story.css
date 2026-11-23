@@ -1,0 +1,310 @@
+/*
+ * Story layer (Phase 6). The dialogue box is a Resonator: the portrait sits in a round
+ * brass lens with the violet core glowing behind it. Everything around it stays quiet
+ * glass, so the face carries the scene.
+ */
+
+/* ---------------------------------------------------------------- dialogue */
+body.cinematic .veil.talk-veil {
+  padding-bottom: calc(9vh + 0.7em);
+}
+body.talking .story-skip {
+  display: none;
+}
+.veil.talk-veil {
+  place-items: end center;
+  background: linear-gradient(180deg, transparent 45%, rgba(8, 9, 20, 0.55));
+  padding-bottom: max(1.2em, env(safe-area-inset-bottom));
+}
+.story-talk {
+  position: relative;
+  width: min(760px, 94vw);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.9em;
+  align-items: center;
+  padding: 0.8em 1.1em 0.8em 0.8em;
+  border-radius: 6px;
+  color: var(--mist);
+  background: radial-gradient(80% 140% at 0% 50%, rgba(160, 124, 255, 0.16), transparent 60%), linear-gradient(180deg, #1c2140, #121627);
+  box-shadow: inset 0 0 0 2px var(--brass-d), inset 0 0 0 4px #0d1020, inset 0 0 0 5px rgba(217, 164, 65, 0.25), 0 6px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  animation: talk-in 0.22s ease-out;
+}
+@keyframes talk-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+.story-talk .talk-lens {
+  position: relative;
+  width: 6.2em;
+  height: 6.2em;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 55%, #6a4ad0 0%, #2b2060 55%, #120e26 72%);
+  box-shadow: 0 0 0 3px #f3cf7a, 0 0 0 6px var(--brass), 0 0 0 8px var(--brass-d), 0 0 18px 6px rgba(160, 124, 255, 0.35);
+  overflow: hidden;
+}
+.story-talk .talk-lens[data-who='archivist'] {
+  background: radial-gradient(circle at 50% 55%, #8a7a30 0%, #2b2060 55%, #120e26 72%);
+}
+.story-talk .talk-lens[data-who='voice'],
+.story-talk .talk-lens[data-who='watcher'] {
+  background: radial-gradient(circle at 50% 55%, #3b2670 0%, #120e26 70%);
+}
+.story-talk .talk-lens img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  transform: translateY(6%);
+}
+.talk-body {
+  min-height: 5.4em;
+  display: grid;
+  align-content: start;
+  gap: 0.25em;
+  padding-right: 3.5em;
+}
+.talk-name {
+  justify-self: start;
+  padding: 0.1em 0.6em 0.15em;
+  font-weight: 600;
+  color: #2a1a08;
+  background: linear-gradient(180deg, #f6d37c, var(--brass) 60%, #b8822f);
+  box-shadow: inset 0 1px 0 #fff0b8, 0 2px 0 #3a250c;
+  border-radius: 3px;
+}
+.talk-text {
+  margin: 0.2em 0 0;
+  font-size: 1.12em;
+  line-height: 1.35;
+  min-height: 2.7em;
+  max-width: 56ch;
+}
+.talk-more {
+  position: absolute;
+  right: 1em;
+  bottom: 0.7em;
+  width: 0.7em;
+  height: 0.7em;
+  background: var(--fracture);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  opacity: 0;
+}
+.story-talk.ready:not(.choosing) .talk-more {
+  opacity: 1;
+  animation: more 0.9s ease-in-out infinite;
+}
+@keyframes more {
+  50% {
+    transform: translateY(3px);
+  }
+}
+.talk-skip {
+  position: absolute;
+  top: 0.55em;
+  right: 0.6em;
+  font-size: 0.8em;
+  padding: 0.15em 0.6em;
+}
+.talk-choices {
+  display: none;
+  gap: 0.4em;
+  margin-top: 0.3em;
+}
+.story-talk.choosing .talk-choices {
+  display: grid;
+}
+.talk-prompt {
+  color: var(--fracture-l);
+  font-size: 0.85em;
+}
+.talk-choices .btn {
+  justify-self: start;
+  min-width: 12em;
+  text-align: left;
+}
+.talk-choices kbd {
+  font: inherit;
+  opacity: 0.6;
+  margin-right: 0.3em;
+}
+
+/* ---------------------------------------------------------------- scenes */
+.story-bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #05060c;
+  transition: height 0.45s ease;
+  pointer-events: none;
+}
+.story-bars i:first-child {
+  top: 0;
+}
+.story-bars i:last-child {
+  bottom: 0;
+}
+.story-bars.on i {
+  height: 9vh;
+}
+body.cinematic .vitals,
+body.cinematic .resonator,
+body.cinematic .sockets,
+body.cinematic .swap-hint,
+body.cinematic .fusion-name,
+body.cinematic .loadout,
+body.cinematic .corner,
+body.cinematic .bossbar,
+body.cinematic .objective,
+body.cinematic .touch,
+body.cinematic .hint,
+body.cinematic .toast {
+  opacity: 0 !important;
+  transition: opacity 0.3s;
+}
+.story-sub {
+  position: absolute;
+  left: 50%;
+  bottom: calc(9vh + 0.9em);
+  transform: translate(-50%, 6px);
+  max-width: min(680px, 90vw);
+  padding: 0.35em 0.9em 0.45em;
+  text-align: center;
+  color: var(--mist);
+  background: rgba(8, 9, 20, 0.72);
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+  z-index: 6;
+}
+.story-sub.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.story-sub b {
+  display: block;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--brass-l);
+}
+.story-sub span {
+  font-size: 1.1em;
+}
+.story-sub.memory {
+  background: rgba(30, 18, 70, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(160, 124, 255, 0.5);
+}
+.story-sub.memory b {
+  color: var(--fracture-l);
+}
+.story-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s;
+  /* the world turns to violet memory: hue replaced, light kept */
+  background: rgba(132, 96, 232, 0.62);
+  mix-blend-mode: color;
+  box-shadow: inset 0 0 18vmin 4vmin rgba(20, 10, 50, 0.55);
+}
+.story-tint.on {
+  opacity: 1;
+}
+.story-title {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s;
+  z-index: 7;
+}
+.story-title.on {
+  opacity: 1;
+}
+.story-title small {
+  color: var(--brass-l);
+  font-size: 1em;
+  letter-spacing: 0.08em;
+}
+.story-title b {
+  font-size: 2.6em;
+  font-weight: 600;
+  color: var(--parchment);
+  text-shadow: 0 0 18px rgba(160, 124, 255, 0.7), 0 3px 0 #1a1030;
+}
+.story-skip {
+  position: absolute;
+  top: max(0.6em, env(safe-area-inset-top));
+  right: max(0.8em, env(safe-area-inset-right));
+  z-index: 8;
+  padding: 0.3em 0.8em;
+  color: var(--mist);
+  background: rgba(23, 27, 49, 0.82);
+  border: 1px solid rgba(217, 164, 65, 0.6);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.story-skip:hover {
+  border-color: var(--brass-l);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-talk,
+  .story-talk.ready .talk-more {
+    animation: none;
+  }
+}
+@media (max-height: 470px) {
+  .story-talk {
+    font-size: 0.92em;
+  }
+  .story-talk .talk-lens {
+    width: 5em;
+    height: 5em;
+  }
+}
+
+/* ---------------------------------------------------------------- awakening */
+.story-eyes i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 51%;
+  background: #04050b;
+  z-index: 9;
+  pointer-events: none;
+}
+.story-eyes i:first-child {
+  top: 0;
+  animation: lid-top 2.2s ease-in-out forwards;
+}
+.story-eyes i:last-child {
+  bottom: 0;
+  animation: lid-bottom 2.2s ease-in-out forwards;
+}
+@keyframes lid-top {
+  0%, 12% { transform: translateY(0); }
+  40% { transform: translateY(-62%); }
+  52% { transform: translateY(-8%); }
+  100% { transform: translateY(-100%); }
+}
+@keyframes lid-bottom {
+  0%, 12% { transform: translateY(0); }
+  40% { transform: translateY(62%); }
+  52% { transform: translateY(8%); }
+  100% { transform: translateY(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-eyes { display: none; }
+}

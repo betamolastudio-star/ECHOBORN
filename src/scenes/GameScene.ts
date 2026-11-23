@@ -11,7 +11,7 @@ import type { GameEvent } from '../sim/World.ts';
 import type { Area, AreaId } from '../world/area.ts';
 import { createCrossing } from '../world/crossing.ts';
 import { createGrove } from '../world/grove.ts';
-import { addTraining, createRefuge, villagerLine } from '../world/refuge.ts';
+import { addTraining, createRefuge } from '../world/refuge.ts';
 import { L } from '../i18n/index.ts';
 import { buyUnlock, dailyPlan, dateKey, stacksOpen } from '../game/meta.ts';
 import { ALL_MODES, type ModeId } from '../game/save.ts';
@@ -25,6 +25,16 @@ import { enableResidue } from '../sim/residue.ts';
 import { Altar } from '../sim/runProps.ts';
 import { results, rewardChoice, surgeChoice } from '../ui/RunUI.ts';
 import { MAX_RUN_MODS, RUN_MODS } from '../sim/runmods.ts';
+import { Director } from './Director.ts';
+import type { StoryUI } from '../ui/StoryUI.ts';
+import { storyLayer } from '../ui/storyLayer.ts';
+import { journal } from '../ui/JournalUI.ts';
+import { placeStory, pendingAutoMemory } from '../story/place.ts';
+import { idleLine, memoryById, SCENES, TALKS, villagerLineV6 } from '../story/script.ts';
+import { choiceOf, hasSeen, markSeen } from '../story/state.ts';
+import { Keepsake, MemoryEcho, StoryNpc } from '../sim/story.ts';
+import { lyraSpot } from '../story/place.ts';
+import { meet } from '../story/state.ts';
 
 const STEP_MS = DT * 1000;
 const NEW_ECHOES: readonly EchoId[] = ['thorn', 'anchor', 'orbit', 'recall'];
@@ -40,9 +50,12 @@ export interface SceneData {
   ending?: boolean;
   /** How mended the Heart looked before the ending (so the sequence shows the change). */
   mendFrom?: number;
+  /** Straight after the prologue: Ilo opens her eyes. */
+  awaken?: boolean;
 }
 
 let visibilityHooked = false;
+let storyUI: StoryUI | null = null;
 /** A language picked during an expedition: applied (page reload) on the way back to the Refuge. */
 let pendingLocaleReload = false;
 
@@ -91,6 +104,10 @@ export class GameScene extends Phaser.Scene {
   private lastObjective = '';
   /** A card that must be answered is open (results, story, altar): Pause and Codex leave it alone. */
   private mustAnswer = false;
+  /** A story scene is playing: the simulation waits, the camera belongs to the Director. */
+  private cinematic = false;
+  private director!: Director;
+  private camTarget: { x: number; y: number } | null = null;
 
   constructor() {
     super('game');
@@ -111,6 +128,8 @@ export class GameScene extends Phaser.Scene {
     this.saveTimer = 0;
     this.lastObjective = '';
     this.mustAnswer = false;
+    this.cinematic = false;
+    this.camTarget = null;
   }
 
   create(data: SceneData = {}): void {
@@ -130,6 +149,25 @@ export class GameScene extends Phaser.Scene {
     this.area = createArea(areaId, this.s, data.from ?? null, data);
     const world = this.area.world;
     if (areaId === 'refuge') enableResidue(world);
+    if (areaId !== 'expedition') placeStory(areaId, world, save);
+    storyUI = storyLayer(ui);
+    const host = this;
+    this.director = new Director({
+      scene: this,
+      story: storyUI,
+      ui,
+      audio,
+      save,
+      world: () => host.area.world,
+      persist: () => host.persist(true),
+      setCinematic: (on) => host.setCinematic(on),
+      get camTarget() {
+        return host.camTarget;
+      },
+      set camTarget(v) {
+        host.camTarget = v;
+      },
+    });
     if (areaId === 'stacks') tele.mark('stacksEnter');
 
     if (debug) {
@@ -145,6 +183,7 @@ export class GameScene extends Phaser.Scene {
     this.view = new WorldRenderer(this, world, audio, areaId, areaId === 'crossing' || areaId === 'stacks' || shattered ? 'crossing' : 'grove');
     this.view.heartMend = data.ending ? (data.mendFrom ?? 0.5) : save.story.archivist ? 1 : save.keys.length / 6;
     this.view.setScarf(save.cosmetic);
+    this.view.heartVein = choiceOf(save, 'memory') === 'keep';
     this.view.shakeEnabled = save.settings.shake;
     this.view.onBossIntro = (name) => ui.banner(name);
     const cam = this.cameras.main;
@@ -213,6 +252,7 @@ export class GameScene extends Phaser.Scene {
 
     audio.playTrack(this.area.music);
     const flags = window as unknown as { __abandoned?: boolean };
+    if (data.awaken) storyUI.eyelids();
     if (areaId === 'grove' && !save.intro) this.introT = 0;
     else if (flags.__abandoned && areaId === 'refuge') {
       flags.__abandoned = false;
@@ -246,15 +286,19 @@ export class GameScene extends Phaser.Scene {
     cg.loadingStop();
     tele.mark('firstFrame');
     this.syncGameplayState();
-    this.events.once('shutdown', () => this.s.store.flush());
+    this.events.once('shutdown', () => {
+      this.director.destroy();
+      this.s.store.flush();
+    });
+    this.storyOnEnter(areaId);
   }
 
   private get paused(): boolean {
-    return this.s.ui.modal || this.menuOpen || this.hidden || this.leaving;
+    return this.s.ui.modal || this.menuOpen || this.hidden || this.leaving || this.cinematic;
   }
 
   private syncGameplayState(): void {
-    if (this.s.ui.modal || this.menuOpen) this.s.cg.gameplayStop();
+    if (this.s.ui.modal || this.menuOpen || this.cinematic) this.s.cg.gameplayStop();
     else this.s.cg.gameplayStart();
     this.s.input.enabled = !this.paused;
   }
@@ -297,9 +341,10 @@ export class GameScene extends Phaser.Scene {
       save.stats.playTime += dt;
       this.tickIntro(dt);
       this.contextHints();
+      this.storyTick();
     }
 
-    this.view.sync(this.paused ? 1 : this.acc / STEP_MS, this.paused ? 0 : dt);
+    this.view.sync(this.paused ? 1 : this.acc / STEP_MS, this.paused && !this.cinematic ? 0 : dt);
     this.followCamera(dt);
 
     const p = world.player;
@@ -339,6 +384,12 @@ export class GameScene extends Phaser.Scene {
 
   private followCamera(dt: number): void {
     const cam = this.cameras.main;
+    if (this.camTarget) {
+      this.camX = this.camTarget.x;
+      this.camY = this.camTarget.y;
+      cam.centerOn(Math.round(this.camX), Math.round(this.camY));
+      return;
+    }
     const p = this.area.world.player;
     const ptr = this.s.input.pointerScreen;
     let lx = 0;
@@ -434,6 +485,7 @@ export class GameScene extends Phaser.Scene {
         ui.hint(e.text, 5000);
         break;
       case 'encounterStart':
+        this.storyOnEncounter(e.id);
         if (e.id === 'ember') this.hintOnce('combat', N('{attack} to strike. {dodge} to dodge through attacks: red markers show where they land.'), 7000);
         if (e.id === 'meadow' && p.slots[0]) this.hintOnce('meadow', N('Skitterlings flash red before they lunge. Dodge, then strike back.'), 6000);
         if (e.id === 'hollow') this.hintOnce('hollow', N('Thudhorns charge in straight lines. Sidestep and let it slam into the rocks: a stunned Thudhorn takes extra damage.'), 8000);
@@ -444,6 +496,7 @@ export class GameScene extends Phaser.Scene {
       case 'encounterClear':
         if (!save.encounters.includes(e.id)) save.encounters.push(e.id);
         if (e.id === 'meadow') tele.mark('meadowClear');
+        if (e.id === 'meadow' || e.id === 'hollow') this.placeLyra();
         if (e.id === 'hollow') {
           tele.mark('hollowClear');
           cg.happytime();
@@ -451,6 +504,9 @@ export class GameScene extends Phaser.Scene {
         this.persist(true);
         break;
       case 'bossPhase':
+        if (e.id === 'knight') this.director.bark({ who: 'knight', text: N('…no. That isn’t how it ended.') }, 3);
+        if (e.id === 'archivist2') this.director.bark({ who: 'archivist', text: N('You cannot restore what never was.') }, 3);
+        if (e.id === 'archivist3') this.director.bark({ who: 'archivist', text: N('Do you even remember who you were?') }, 3.2);
         if (e.id === 'archivist2') {
           tele.mark('archivistPhase2');
           ui.hint(L('The library tilts. Time thickens in places: step around the slow fields.'), 5000);
@@ -472,10 +528,13 @@ export class GameScene extends Phaser.Scene {
           tele.mark('archivistDefeated');
           this.queueBeat(() => this.archivistDefeated());
         }
+        if (e.id === 'rootbound') this.queueBeat(() => this.autoMemory());
         if (e.id === 'knight') {
           save.crossingDone = true;
           tele.mark('crossingComplete');
           this.queueBeat(async () => {
+            await this.autoMemory();
+            if (!hasSeen(save, 'scene:watcher.bridge')) await this.director.play(SCENES['scene:watcher.bridge']);
             const found = allFusions().filter((f) => save.fusions.includes(fusionId(f.carrier, f.infusion))).length;
             await ui.complete({ title: N('The Crossing holds its breath'), area: N('Shattered Crossing'), time: save.stats.playTime, kills: save.stats.kills, deaths: save.stats.deaths, fusions: found, totalFusions: allFusions().length });
           });
@@ -517,8 +576,14 @@ export class GameScene extends Phaser.Scene {
         if (e.kind === 'node') this.hintOnce('residue-node', L('Your double left a resonance node. Cast while standing in it for a stronger echo.'), 6500);
         break;
       case 'talk':
-        say(ui, L(villagerLine(e.id, save)));
+        if (e.id === 'lyra' || e.id === 'orren') this.talkTo(e.id);
+        else say(ui, L(villagerLineV6(e.id, { runs: save.runs.completed, keys: save.keys.length, archivist: save.story.archivist, choice: choiceOf(save, 'memory') })));
         break;
+      case 'memory': {
+        const m = memoryById(e.id);
+        if (m) this.playMemory(m.id);
+        break;
+      }
     }
   }
 
@@ -719,43 +784,45 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** The Archivist falls: the story, the reward (once), then home to watch the Heart mend. */
+  /** The Archivist falls: the reward (once), Vael and the Last Page, then home. */
   private async archivistDefeated(): Promise<void> {
     const { save, ui } = this.s;
     const first = !save.story.archivist;
-    this.mustAnswer = true;
     const mendFrom = Math.min(0.5, save.keys.length / 6);
     if (first) {
       save.story.archivist = true;
       claim(save, 'boss:archivist', BOSS_SHARDS.archivist);
       this.persist(true);
-      await storyPages(
-        ui,
-        [
-          { kicker: L('The Archivist'), title: L('The last page'), text: L('The Archivist was never a monster. It was the Refuge’s first keeper, asked to remember everything so that nothing would ever be lost.') },
-          { kicker: L('The Archivist'), title: L('What it kept'), text: L('When the Fracture came, it kept remembering. Then the memories began to replay the world, and the keeper became the thing it kept.') },
-          { kicker: L('The Archivist'), title: L('Your name'), text: L('Its final page holds your name, and a map. The Fracture is not closed. But now the Heart remembers too, and it remembers you.') },
-        ],
-        L('Return to the Refuge'),
-      );
-      this.mustAnswer = false;
-      this.leaveTo('refuge', { ending: true, mendFrom });
-    } else {
-      await storyPages(ui, [{ kicker: L('The Archivist'), title: L('Read again'), text: L('The pages settle. It will be waiting, as it always is.') }], L('Return to the Refuge'));
-      this.mustAnswer = false;
-      this.leaveTo('refuge');
     }
+    if (!choiceOf(save, 'memory')) {
+      // the choice is the player's: skipping the scene stops at it
+      await this.director.play(SCENES['scene:lastpage']);
+      this.leaveTo('refuge', { ending: true, mendFrom });
+      return;
+    }
+    this.mustAnswer = true;
+    await storyPages(ui, [{ kicker: L('The Archivist'), title: L('Read again'), text: L('The pages settle. It will be waiting, as it always is.') }], L('Return to the Refuge'));
+    this.mustAnswer = false;
+    this.leaveTo('refuge');
   }
 
-  /** In the Refuge: shards fly home and the Heart Crystal mends, then the new mode is announced. */
+  /** In the Refuge: the Heart mends (with a violet vein if the page was read), then the chapter ends. */
   private async mendingSequence(): Promise<void> {
     const { ui, save, audio, tele } = this.s;
+    // a tab closed during the Last Page: the choice is still the player's to make
+    if (!choiceOf(save, 'memory')) await this.director.play(SCENES['scene:lastpage']);
+    const keep = choiceOf(save, 'memory') === 'keep';
     const w = this.area.world;
+    if (!w.props.some((p) => p instanceof Keepsake)) w.addProp(keep ? new Keepsake(27 * 16 + 8, 24 * 16 + 8, 'lantern') : new Keepsake(22 * 16 + 8, 26 * 16 + 8, 'lectern'));
     const heart = { x: 25 * 16 + 8, y: 20 * 16 + 8 };
     this.camX = heart.x;
     this.camY = heart.y;
+    this.view.heartVein = keep;
     const from = this.view.heartMend;
+    audio.playTrack('memory');
     audio.play('unlock');
+    this.setCinematic(true);
+    storyUI?.bars(true);
     await new Promise<void>((done) => {
       let t = 0;
       const ev = this.time.addEvent({
@@ -777,17 +844,138 @@ export class GameScene extends Phaser.Scene {
         },
       });
     });
+    this.setCinematic(false);
     save.story.ending = true;
+    markSeen(save, 'scene:mend');
     tele.mark('endingSeen');
     this.persist(true);
+    await this.director.play(SCENES['scene:end']);
     await storyPages(
       ui,
       [
-        { kicker: L('The Hollow Refuge'), title: L('The Heart mends'), text: L('Shards of every action the Archivist kept find their way home. The crack through the Heart closes, almost.') },
+        { kicker: L('The Hollow Refuge'), title: L('The Heart mends'), text: L(keep ? N('The Heart closes around a thin violet vein, a future it now remembers. In the square, a new lantern burns.') : N('The Heart closes clear and quiet. The Last Page rests under the Archive’s seal, in the square where everyone can see it.')) },
         { kicker: L('New'), title: L('Fractured Expeditions'), text: L('The Expedition Table now offers Fractured Expeditions: tougher foes, elites everywhere, better rewards. The Archivist’s scarf waits at the Heart. +{n} Memory Shards.', { n: BOSS_SHARDS.archivist }) },
       ],
       L('Continue'),
     );
+    audio.playTrack(this.area.music);
+  }
+
+  // ------------------------------------------------------------------ story
+
+  /** The prologue again, from the pause menu, over the paused game. */
+  private async replayPrologue(): Promise<void> {
+    const { PrologueScene } = await import('./PrologueScene.ts');
+    if (!this.scene.manager.keys['prologue']) this.scene.add('prologue', PrologueScene, false);
+    this.setCinematic(true);
+    this.scene.launch('prologue', {
+      replay: true,
+      onDone: () => {
+        this.setCinematic(false);
+        this.s.audio.playTrack(this.area.music);
+      },
+    });
+    this.scene.bringToTop('prologue');
+  }
+
+  private setCinematic(on: boolean): void {
+    if (this.cinematic === on) return;
+    this.cinematic = on;
+    this.view.promptsHidden = on;
+    if (on) this.s.input.releaseAll();
+    this.syncGameplayState();
+  }
+
+  /** Scenes that play when you arrive somewhere for the first time. */
+  private storyOnEnter(areaId: AreaId): void {
+    const { save } = this.s;
+    if (areaId === 'crossing' && !hasSeen(save, 'scene:ruins') && !save.bosses.includes('knight')) this.time.delayedCall(900, () => void this.director.play(SCENES['scene:ruins']));
+  }
+
+  /** Walk-in triggers, checked every frame of play. */
+  private storyTick(): void {
+    if (this.director.busy || this.s.ui.modal || this.beatsPending > 0) return;
+    const { save } = this.s;
+    const p = this.area.world.player;
+    const tx = p.x / TILE;
+    const ty = p.y / TILE;
+    if (this.area.id !== 'grove') return;
+    if (!hasSeen(save, 'scene:lyra') && p.owned.has('ember') && tx > 9.5 && tx < 15) void this.director.play(SCENES['scene:lyra']).then(() => this.placeLyra());
+    else if (!hasSeen(save, 'scene:watcher.gap') && p.owned.has('blink') && tx > 27 && tx < 31.5 && ty > 16 && ty < 24) void this.director.play(SCENES['scene:watcher.gap']);
+  }
+
+  /** Puts Lyra where the story wants her now (after a scene or a cleared fight). */
+  private placeLyra(): void {
+    const w = this.area.world;
+    const spot = lyraSpot(this.area.id, this.s.save);
+    const cur = w.props.find((q): q is StoryNpc => q instanceof StoryNpc && q.who === 'lyra');
+    if (cur && spot && Math.abs(cur.x - (spot[0] * TILE + 8)) < 2 && Math.abs(cur.y - (spot[1] * TILE + 8)) < 2) return;
+    if (cur) cur.removed = true;
+    if (spot) w.addProp(new StoryNpc(spot[0] * TILE + 8, spot[1] * TILE + 8, 'lyra'));
+  }
+
+  /** Story beats tied to a fight starting. */
+  private storyOnEncounter(id: string): void {
+    const { save } = this.s;
+    const w = this.area.world;
+    if (id === 'ember' && markSeen(save, 'beat:recognized')) {
+      // the first emberling stops and looks at you before it attacks
+      const em = w.enemies.find((e) => e.kind === 'emberling');
+      if (em) em.rootT = 1.4;
+    }
+    if (id === 'rootbound' && !hasSeen(save, 'scene:rootbound')) void this.director.play(SCENES['scene:rootbound']);
+    if (id === 'c:knight' && !hasSeen(save, 'scene:knight')) void this.director.play(SCENES['scene:knight']);
+    if (id === 'archivist') {
+      const line = { who: 'archivist' as const, text: N('Every action leaves a consequence.') };
+      if (!hasSeen(save, 'scene:archive')) void this.director.play(SCENES['scene:archive']).then(() => this.director.bark(line, 3));
+      else this.director.bark(line, 3);
+    }
+  }
+
+  /** Talking to Lyra or Orren: the important conversation if one is due, else a short line. */
+  private talkTo(who: 'lyra' | 'orren'): void {
+    if (this.director.busy) return;
+    const { save } = this.s;
+    const st = save.story;
+    const choice = choiceOf(save, 'memory');
+    const area = this.area.id;
+    if (who === 'orren') {
+      if (!st.met.includes('orren')) return void this.director.play(SCENES['scene:orren']);
+      if (save.keys.length >= 3 && !st.archivist && !hasSeen(save, 'scene:orren.keys')) return void this.director.play(SCENES['scene:orren.keys']);
+      if (choice && TALKS[`talk:orren.after.${choice}`] && !hasSeen(save, `talk:orren.after.${choice}`)) return void this.director.talk(`talk:orren.after.${choice}`);
+    } else {
+      // an older save met her before she existed: she simply knows you now
+      meet(save, 'lyra');
+      if (area === 'grove' && save.encounters.includes('hollow') && !hasSeen(save, 'talk:lyra.hollow')) return void this.director.talk('talk:lyra.hollow').then(() => this.placeLyra());
+      if (area === 'refuge' && st.met.includes('orren') && !hasSeen(save, 'scene:lyra.refuge')) return void this.director.play(SCENES['scene:lyra.refuge']);
+      if (choice && TALKS[`talk:lyra.after.${choice}`] && !hasSeen(save, `talk:lyra.after.${choice}`)) return void this.director.talk(`talk:lyra.after.${choice}`);
+    }
+    void this.director.line(idleLine(who, { area, keys: save.keys.length, choice, archivist: st.archivist }));
+  }
+
+  private memoryDone(id: string, fresh: boolean): void {
+    for (const p of this.area.world.props) if (p instanceof MemoryEcho && p.memory === id) p.recovered = true;
+    if (!fresh) return;
+    const m = memoryById(id)!;
+    this.s.audio.play('upgrade');
+    this.s.ui.hint(L('Echo Memory recovered: {title}. The Journal keeps it.', { title: L(m.title) }), 4000);
+  }
+
+  private playMemory(id: string): void {
+    const m = memoryById(id);
+    if (!m || this.director.busy) return;
+    const fresh = !this.s.save.story.memories.includes(id);
+    void this.director.playMemory(m).then(() => this.memoryDone(id, fresh));
+  }
+
+  /** A boss memory plays by itself the first time (its crystal stays for later). */
+  private async autoMemory(): Promise<void> {
+    const m = pendingAutoMemory(this.area.id, this.s.save);
+    if (!m) return;
+    const w = this.area.world;
+    if (!w.props.some((p) => p instanceof MemoryEcho && p.memory === m.id)) w.addProp(new MemoryEcho(m.at[0] * TILE + 8, m.at[1] * TILE + 8, m.id, false));
+    await this.director.playMemory(m);
+    this.memoryDone(m.id, true);
   }
 
   /** One to three concrete reasons to keep playing, shown on the results screen. */
@@ -967,6 +1155,7 @@ export class GameScene extends Phaser.Scene {
 
   private togglePause(): void {
     const { ui } = this.s;
+    if (this.cinematic) return;
     if (ui.modal) {
       if (this.menuOpen && !this.mustAnswer) ui.closeModal();
       return;
@@ -988,11 +1177,26 @@ export class GameScene extends Phaser.Scene {
         this.toggleCodex();
       },
       settings: () => this.openSettings(),
+      journal: () => {
+        ui.closeModal();
+        this.menuOpen = true;
+        journal(ui, this.s.save, () => {
+          ui.closeModal();
+          this.togglePause();
+        });
+      },
+      prologue: inRun
+        ? undefined
+        : () => {
+            ui.closeModal();
+            void this.replayPrologue();
+          },
     });
   }
 
   private toggleCodex(title?: string): void {
     const { ui, save, tele } = this.s;
+    if (this.cinematic) return;
     if (ui.modal) {
       if (this.menuOpen && !this.mustAnswer) ui.closeModal();
       return;

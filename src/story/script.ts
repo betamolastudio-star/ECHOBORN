@@ -45,7 +45,7 @@ export const SPEAKER_NAMES: Record<Speaker, string> = {
   ilo: N('Ilo'),
 };
 
-const L = (who: Speaker, text: string, mood: Mood = 'neutral', name?: string): Line => ({ who, text, mood, ...(name ? { name } : {}) });
+const line = (who: Speaker, text: string, mood: Mood = 'neutral', name?: string): Line => ({ who, text, mood, ...(name ? { name } : {}) });
 
 // ------------------------------------------------------------------ conversations
 
@@ -53,130 +53,130 @@ export const TALKS: Record<string, Talk> = {
   'talk:lyra.meet': {
     id: 'talk:lyra.meet',
     lines: [
-      L('lyra', N('Don’t swing that at me. I’m the friendly kind of strange.'), 'smile'),
-      L('lyra', N('That ring is a Resonator. Old make. There’s a name scratched inside… Ilo?')),
-      L('lyra', N('The emberling stopped when it saw you. They don’t stop. They don’t look at anyone.'), 'worried'),
-      L('lyra', N('I’m Lyra. I collect what the Fracture leaves behind. Looks like it left you.'), 'smile'),
-      L('lyra', N('North is the meadow, then the old Crossing. Follow the light. I always find the loud ones.')),
+      line('lyra', N('Don’t swing that at me. I’m the friendly kind of strange.'), 'smile'),
+      line('lyra', N('That ring is a Resonator. Old make. There’s a name scratched inside… Ilo?')),
+      line('lyra', N('The emberling stopped when it saw you. They don’t stop. They don’t look at anyone.'), 'worried'),
+      line('lyra', N('I’m Lyra. I collect what the Fracture leaves behind. Looks like it left you.'), 'smile'),
+      line('lyra', N('North is the meadow, then the old Crossing. Follow the light. I always find the loud ones.')),
     ],
   },
   'talk:lyra.grove': {
     id: 'talk:lyra.grove',
-    lines: [L('lyra', N('The brambles won’t move for a blade. They do move for fire. Most things do.'), 'smile')],
+    lines: [line('lyra', N('The brambles won’t move for a blade. They do move for fire. Most things do.'), 'smile')],
   },
   'talk:lyra.hollow': {
     id: 'talk:lyra.hollow',
     lines: [
-      L('lyra', N('You fight like someone who learned it twice.')),
-      L('lyra', N('Some of them looked at you like they’d lost you once.'), 'worried'),
-      L('lyra', N('Maybe you lived here before the Fracture. Maybe you’re older than you look.')),
-      L('lyra', N('You don’t look a day over lost, though.'), 'smile'),
+      line('lyra', N('You fight like someone who learned it twice.')),
+      line('lyra', N('Some of them looked at you like they’d lost you once.'), 'worried'),
+      line('lyra', N('Maybe you lived here before the Fracture. Maybe you’re older than you look.')),
+      line('lyra', N('You don’t look a day over lost, though.'), 'smile'),
     ],
   },
   'talk:lyra.ruins': {
     id: 'talk:lyra.ruins',
     lines: [
-      L('lyra', N('Seven cities met here. Now it’s seven ways to fall.')),
-      L('lyra', N('My mother wrote about this place. Pages about a “Chorus”. She never said what it sang.')),
-      L('lyra', N('Whatever broke the world didn’t break by accident. Accidents don’t leave notes.'), 'worried'),
-      L('lyra', N('Go on. The bridges only bite if you hesitate.'), 'smile'),
+      line('lyra', N('Seven cities met here. Now it’s seven ways to fall.')),
+      line('lyra', N('My mother wrote about this place. Pages about a “Chorus”. She never said what it sang.')),
+      line('lyra', N('Whatever broke the world didn’t break by accident. Accidents don’t leave notes.'), 'worried'),
+      line('lyra', N('Go on. The bridges only bite if you hesitate.'), 'smile'),
     ],
   },
   'talk:lyra.crossing': {
     id: 'talk:lyra.crossing',
-    lines: [L('lyra', N('If a crystal hums when you pass, touch it. Then tell me everything. Slowly.'), 'smile')],
+    lines: [line('lyra', N('If a crystal hums when you pass, touch it. Then tell me everything. Slowly.'), 'smile')],
   },
   'talk:orren.meet': {
     id: 'talk:orren.meet',
     lines: [
-      L('orren', N('Put it on the bench. The ring, not your hand. Slowly.')),
-      L('orren', N('That notch on the band is my mark. I made this.'), 'worried'),
-      L('orren', N('I remember every Resonator I ever built. I don’t remember this one.'), 'worried'),
-      L('orren', N('The core is tired, not broken. Two echoes at a time: the first gives the shape, the second answers.')),
-      L('orren', N('Oda will show you the dummies. I need to sit down for a minute.')),
+      line('orren', N('Put it on the bench. The ring, not your hand. Slowly.')),
+      line('orren', N('That notch on the band is my mark. I made this.'), 'worried'),
+      line('orren', N('I remember every Resonator I ever built. I don’t remember this one.'), 'worried'),
+      line('orren', N('The core is tired, not broken. Two echoes at a time: the first gives the shape, the second answers.')),
+      line('orren', N('Oda will show you the dummies. I need to sit down for a minute.')),
     ],
   },
   'talk:orren.keys': {
     id: 'talk:orren.keys',
     lines: [
-      L('orren', N('Three keys. The Archive will open for you, so I owe you the truth first.')),
-      L('orren', N('Before the Fracture I built a Resonator for the Chorus. Tall as a door. It could hold a whole future.'), 'worried'),
-      L('orren', N('They wanted a future where the lower city lived. I wanted to see if it could be done.')),
-      L('orren', N('We both got our wish. Whatever the Archivist tells you, I was the one with the hammer.'), 'worried'),
+      line('orren', N('Three keys. The Archive will open for you, so I owe you the truth first.')),
+      line('orren', N('Before the Fracture I built a Resonator for the Chorus. Tall as a door. It could hold a whole future.'), 'worried'),
+      line('orren', N('They wanted a future where the lower city lived. I wanted to see if it could be done.')),
+      line('orren', N('We both got our wish. Whatever the Archivist tells you, I was the one with the hammer.'), 'worried'),
     ],
   },
   'talk:lyra.refuge': {
     id: 'talk:lyra.refuge',
     lines: [
-      L('lyra', N('You climbed the Spire. I took the stairs. There are stairs.'), 'smile'),
-      L('lyra', N('Can I see your scarf? …Sorry. The pattern. I know it, and I don’t.'), 'worried'),
-      L('lyra', N('Every morning I write a name before I forget it. Teo. I don’t know whose it is.'), 'worried'),
-      L('lyra', N('If that ring can bring back what was erased, I need to know. That’s all. That’s my whole secret.')),
+      line('lyra', N('You climbed the Spire. I took the stairs. There are stairs.'), 'smile'),
+      line('lyra', N('Can I see your scarf? …Sorry. The pattern. I know it, and I don’t.'), 'worried'),
+      line('lyra', N('Every morning I write a name before I forget it. Teo. I don’t know whose it is.'), 'worried'),
+      line('lyra', N('If that ring can bring back what was erased, I need to know. That’s all. That’s my whole secret.')),
     ],
   },
   'talk:archivist.enter': {
     id: 'talk:archivist.enter',
     lines: [
-      L('archivist', N('You carry a future that was not kept.')),
-      L('archivist', N('I recorded the day it was erased. Every voice. I will not record it twice.')),
-      L('archivist', N('Show me what you are, and I will show it back to you.')),
+      line('archivist', N('You carry a future that was not kept.')),
+      line('archivist', N('I recorded the day it was erased. Every voice. I will not record it twice.')),
+      line('archivist', N('Show me what you are, and I will show it back to you.')),
     ],
   },
   'talk:archivist.lastpage': {
     id: 'talk:archivist.lastpage',
     lines: [
-      L('archivist', N('Enough. My name was Vael. I kept this Archive when it still had readers.'), 'worried'),
-      L('archivist', N('We saw the lower city burn in every future. So the Chorus stitched one where it didn’t. I voted no.')),
-      L('archivist', N('It held for eleven years. Children were born in it. You were born in it.')),
-      L('archivist', N('Then the world kept the only line it could, and the rest became echoes. Everyone else.'), 'worried'),
-      L('archivist', N('This is the Last Page, the score they forged it from. Read it and you will remember. That future will grow louder.')),
+      line('archivist', N('Enough. My name was Vael. I kept this Archive when it still had readers.'), 'worried'),
+      line('archivist', N('We saw the lower city burn in every future. So the Chorus stitched one where it didn’t. I voted no.')),
+      line('archivist', N('It held for eleven years. Children were born in it. You were born in it.')),
+      line('archivist', N('Then the world kept the only line it could, and the rest became echoes. Everyone else.'), 'worried'),
+      line('archivist', N('This is the Last Page, the score they forged it from. Read it and you will remember. That future will grow louder.')),
     ],
     choice: {
       key: 'memory',
       prompt: N('The Last Page'),
       options: [
-        { value: 'keep', text: N('Remember.'), reply: [L('archivist', N('Then remember carefully. Some memories remember you back.'))] },
-        { value: 'seal', text: N('Let it rest.'), reply: [L('archivist', N('Then it rests. I will keep watch a little longer.'))] },
+        { value: 'keep', text: N('Remember.'), reply: [line('archivist', N('Then remember carefully. Some memories remember you back.'))] },
+        { value: 'seal', text: N('Let it rest.'), reply: [line('archivist', N('Then it rests. I will keep watch a little longer.'))] },
       ],
     },
   },
   'talk:lyra.after.keep': {
     id: 'talk:lyra.after.keep',
     lines: [
-      L('lyra', N('You saw the bridge. And him. Teo was real.'), 'worried'),
-      L('lyra', N('Thank you for carrying his scarf this far. Now I know what to write under the name.'), 'smile'),
+      line('lyra', N('You saw the bridge. And him. Teo was real.'), 'worried'),
+      line('lyra', N('Thank you for carrying his scarf this far. Now I know what to write under the name.'), 'smile'),
     ],
   },
   'talk:lyra.after.seal': {
     id: 'talk:lyra.after.seal',
     lines: [
-      L('lyra', N('You let it rest. I’m angry, and I think you were right.'), 'worried'),
-      L('lyra', N('Then I’ll remember him the slow way. One name a morning.')),
+      line('lyra', N('You let it rest. I’m angry, and I think you were right.'), 'worried'),
+      line('lyra', N('Then I’ll remember him the slow way. One name a morning.')),
     ],
   },
   'talk:orren.after.keep': {
     id: 'talk:orren.after.keep',
-    lines: [L('orren', N('You read it. I can tell by how you hold the ring. Be careful what remembers you back.'), 'worried')],
+    lines: [line('orren', N('You read it. I can tell by how you hold the ring. Be careful what remembers you back.'), 'worried')],
   },
   'talk:orren.after.seal': {
     id: 'talk:orren.after.seal',
-    lines: [L('orren', N('You let it rest. Good. Some doors I built should stay shut.'))],
+    lines: [line('orren', N('You let it rest. Good. Some doors I built should stay shut.'))],
   },
 };
 
 /** Repeatable short lines once the important conversation has happened. */
 export function idleLine(who: 'lyra' | 'orren', ctx: { area: string; keys: number; choice: string | null; archivist: boolean }): Line {
   if (who === 'orren') {
-    if (ctx.choice === 'keep') return L('orren', N('The Heart hums in a key I don’t know. I keep listening anyway.'));
-    if (ctx.choice === 'seal') return L('orren', N('Quiet Heart, quiet hammer. I could get used to it.'));
-    if (ctx.keys < 3) return L('orren', N('The Table sends you where the Fracture is loose. Bring back keys, not scars.'));
-    return L('orren', N('Order matters more than power. Swap them, and the same two echoes become something else.'));
+    if (ctx.choice === 'keep') return line('orren', N('The Heart hums in a key I don’t know. I keep listening anyway.'));
+    if (ctx.choice === 'seal') return line('orren', N('Quiet Heart, quiet hammer. I could get used to it.'));
+    if (ctx.keys < 3) return line('orren', N('The Table sends you where the Fracture is loose. Bring back keys, not scars.'));
+    return line('orren', N('Order matters more than power. Swap them, and the same two echoes become something else.'));
   }
-  if (ctx.area === 'grove') return L('lyra', N('The brambles won’t move for a blade. They do move for fire. Most things do.'), 'smile');
-  if (ctx.area === 'crossing') return L('lyra', N('If a crystal hums when you pass, touch it. Then tell me everything. Slowly.'), 'smile');
-  if (ctx.choice) return L('lyra', N('One name a morning. It’s easier now that I know his face.'), 'smile');
-  if (ctx.keys < 3) return L('lyra', N('Ilse says the Archive has a page for everyone. I want to read mine. And one more.'));
-  return L('lyra', N('The gate is open. I’ll be right here, being brave from a distance.'), 'smile');
+  if (ctx.area === 'grove') return line('lyra', N('The brambles won’t move for a blade. They do move for fire. Most things do.'), 'smile');
+  if (ctx.area === 'crossing') return line('lyra', N('If a crystal hums when you pass, touch it. Then tell me everything. Slowly.'), 'smile');
+  if (ctx.choice) return line('lyra', N('One name a morning. It’s easier now that I know his face.'), 'smile');
+  if (ctx.keys < 3) return line('lyra', N('Ilse says the Archive has a page for everyone. I want to read mine. And one more.'));
+  return line('lyra', N('The gate is open. I’ll be right here, being brave from a distance.'), 'smile');
 }
 
 // ------------------------------------------------------------------ villagers
@@ -273,7 +273,7 @@ export const SCENES: Record<string, Cinematic> = {
     steps: [
       { k: 'cam', x: 67.5, y: 34, s: 0.9 },
       { k: 'shake', a: 3, s: 0.6 },
-      { k: 'say', line: L('voice', N('The roots tighten around the old tree, as if something might take it.'), 'neutral', N('The Grove')), s: 2.6 },
+      { k: 'say', line: line('voice', N('The roots tighten around the old tree, as if something might take it.'), 'neutral', N('The Grove')), s: 2.6 },
       { k: 'follow', s: 0.6 },
     ],
   },
@@ -300,7 +300,7 @@ export const SCENES: Record<string, Cinematic> = {
       { k: 'sfx', id: 'slashHeavy' },
       { k: 'wait', s: 0.5 },
       { k: 'sfx', id: 'slashHeavy' },
-      { k: 'say', line: L('knight', N('Hold the line.')), s: 2.2 },
+      { k: 'say', line: line('knight', N('Hold the line.')), s: 2.2 },
       { k: 'follow', s: 0.5 },
       { k: 'bars', on: false },
     ],
@@ -387,8 +387,8 @@ export const MEMORIES: MemoryDef[] = [
       { k: 'move', id: 'a', x: 23.2, y: 12, s: 1.2 },
       { k: 'move', id: 'b', x: 24.8, y: 12, s: 1.2, wait: true },
       { k: 'fx', t: 'upgrade', x: 24, y: 11.5 },
-      { k: 'say', line: L('voice', N('Same time tomorrow?'), 'neutral', N('A villager')), s: 2.2 },
-      { k: 'say', line: L('voice', N('Same time always.'), 'neutral', N('Another villager')), s: 2.4 },
+      { k: 'say', line: line('voice', N('Same time tomorrow?'), 'neutral', N('A villager')), s: 2.2 },
+      { k: 'say', line: line('voice', N('Same time always.'), 'neutral', N('Another villager')), s: 2.4 },
       { k: 'remove', id: 'a', s: 0.8 },
       { k: 'remove', id: 'b', s: 0.8 },
     ],
@@ -404,10 +404,10 @@ export const MEMORIES: MemoryDef[] = [
     steps: [
       ghost('seeker', 'teo', 67, 31),
       ghost('hider', 'child', 70, 34),
-      { k: 'say', line: L('voice', N('…eight, nine, ten!'), 'neutral', N('A boy')), s: 1.8 },
+      { k: 'say', line: line('voice', N('…eight, nine, ten!'), 'neutral', N('A boy')), s: 1.8 },
       { k: 'move', id: 'seeker', x: 69, y: 33.5, s: 1.1, wait: true },
-      { k: 'say', line: L('voice', N('Ilo, I see you!'), 'neutral', N('A boy')), s: 2.2 },
-      { k: 'say', line: L('voice', N('Again! Again!'), 'neutral', N('A girl')), s: 1.8 },
+      { k: 'say', line: line('voice', N('Ilo, I see you!'), 'neutral', N('A boy')), s: 2.2 },
+      { k: 'say', line: line('voice', N('Again! Again!'), 'neutral', N('A girl')), s: 1.8 },
       { k: 'remove', id: 'seeker', s: 0.8 },
       { k: 'remove', id: 'hider', s: 0.8 },
     ],
@@ -422,8 +422,8 @@ export const MEMORIES: MemoryDef[] = [
       ghost('m1', 'villager', 34.5, 43),
       ghost('m2', 'smith', 37.5, 43.5, true),
       { k: 'sfx', id: 'bell' },
-      { k: 'say', line: L('voice', N('Bell’s early today.'), 'neutral', N('A merchant')), s: 2 },
-      { k: 'say', line: L('voice', N('Bells don’t get early. Listen…'), 'neutral', N('A smith')), s: 2.2 },
+      { k: 'say', line: line('voice', N('Bell’s early today.'), 'neutral', N('A merchant')), s: 2 },
+      { k: 'say', line: line('voice', N('Bells don’t get early. Listen…'), 'neutral', N('A smith')), s: 2.2 },
       { k: 'sfx', id: 'freeze' },
       { k: 'wait', s: 1.4 },
       { k: 'remove', id: 'm1', s: 0.5 },
@@ -439,9 +439,9 @@ export const MEMORIES: MemoryDef[] = [
     steps: [
       ghost('k1', 'keeper', 29.5, 33),
       ghost('k2', 'keeper', 32.5, 33, true),
-      { k: 'say', line: L('voice', N('If it fails, we lose everything.'), 'neutral', N('A keeper')), s: 2.4 },
-      { k: 'say', line: L('voice', N('If we do nothing, we lose the lower city.'), 'neutral', N('Another keeper')), s: 2.6 },
-      { k: 'say', line: L('voice', N('Then let the record show that I said no.'), 'neutral', N('A keeper')), s: 2.8 },
+      { k: 'say', line: line('voice', N('If it fails, we lose everything.'), 'neutral', N('A keeper')), s: 2.4 },
+      { k: 'say', line: line('voice', N('If we do nothing, we lose the lower city.'), 'neutral', N('Another keeper')), s: 2.6 },
+      { k: 'say', line: line('voice', N('Then let the record show that I said no.'), 'neutral', N('A keeper')), s: 2.8 },
       { k: 'remove', id: 'k1', s: 0.8 },
       { k: 'remove', id: 'k2', s: 0.8 },
     ],
@@ -458,10 +458,10 @@ export const MEMORIES: MemoryDef[] = [
       ghost('hale', 'knight', 19, 5),
       ghost('teo', 'teo', 18, 8),
       ghost('girl', 'child', 20, 8.5),
-      { k: 'say', line: L('knight', N('Go! All of you, across!'), 'neutral', N('The Captain')), s: 2.2 },
+      { k: 'say', line: line('knight', N('Go! All of you, across!'), 'neutral', N('The Captain')), s: 2.2 },
       { k: 'move', id: 'teo', x: 19.4, y: 8.3, s: 0.8, wait: true },
-      { k: 'say', line: L('voice', N('Here. Take it. It’s cold on the other side.'), 'neutral', N('A boy')), s: 2.8 },
-      { k: 'say', line: L('knight', N('Keep it lit. Whatever happens, keep it lit.'), 'neutral', N('The Captain')), s: 3 },
+      { k: 'say', line: line('voice', N('Here. Take it. It’s cold on the other side.'), 'neutral', N('A boy')), s: 2.8 },
+      { k: 'say', line: line('knight', N('Keep it lit. Whatever happens, keep it lit.'), 'neutral', N('The Captain')), s: 3 },
       { k: 'move', id: 'girl', x: 19, y: 2.5, s: 1.6 },
       { k: 'remove', id: 'teo', s: 1.2 },
       { k: 'remove', id: 'hale', s: 1.6 },
@@ -479,9 +479,9 @@ export const MEMORIES: MemoryDef[] = [
       ghost('o', 'orren', 23.5, 22),
       ghost('v', 'villager', 21, 23.5, true),
       { k: 'fx', t: 'upgrade', x: 25, y: 20 },
-      { k: 'say', line: L('orren', N('If it hums, we stay.'), 'neutral', N('A younger Orren')), s: 2.2 },
-      { k: 'say', line: L('voice', N('And if it stops?'), 'neutral', N('A survivor')), s: 1.8 },
-      { k: 'say', line: L('orren', N('Then we listen harder.'), 'neutral', N('A younger Orren')), s: 2.4 },
+      { k: 'say', line: line('orren', N('If it hums, we stay.'), 'neutral', N('A younger Orren')), s: 2.2 },
+      { k: 'say', line: line('voice', N('And if it stops?'), 'neutral', N('A survivor')), s: 1.8 },
+      { k: 'say', line: line('orren', N('Then we listen harder.'), 'neutral', N('A younger Orren')), s: 2.4 },
       { k: 'remove', id: 'o', s: 0.8 },
       { k: 'remove', id: 'v', s: 0.8 },
     ],

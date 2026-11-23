@@ -27,10 +27,10 @@ test('save v3: a Phase 3 (v2) save migrates with every new field defaulted', () 
   });
   const s = parseSave(v2);
   assert.equal(s.v, SAVE_VERSION);
-  assert.equal(s.v, 3);
+  assert.ok(s.v >= 3, 'migrated to the current version');
   assert.deepEqual([s.area, s.checkpoint?.area, s.bosses, s.upgrades], ['crossing', 'crossing', ['knight'], ['sigil']]);
   assert.deepEqual([s.shards, s.unlocks, s.keys, s.challenges, s.cosmetic, s.daily], [0, [], [], [], null, null]);
-  assert.deepEqual(s.story, { refuge: false, archivist: false, ending: false });
+  assert.deepEqual([s.story.refuge, s.story.archivist, s.story.ending], [false, false, false]);
   assert.equal(s.runs.active, null);
   assert.equal(s.settings.locale, null);
 });
@@ -61,7 +61,7 @@ test('save v3: corrupted or hostile fields fall back safely', () => {
   assert.deepEqual(bad.runs.history, []);
   assert.equal(bad.runs.active, null);
   assert.deepEqual(bad.fusionUse, {});
-  assert.equal(parseSave('{not json').v, 3);
+  assert.equal(parseSave('{not json').v, SAVE_VERSION);
 });
 
 // ------------------------------------------------------------------ meta progression

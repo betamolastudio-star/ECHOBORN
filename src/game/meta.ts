@@ -53,7 +53,7 @@ export const MODES: Record<ModeId, ModeDef> = {
 
 // ------------------------------------------------------------------ unlocks
 
-export type UnlockId = 'training' | 'surge' | 'premod' | 'archive' | 'resonator1' | 'resonator2' | 'scarf_ember' | 'scarf_void' | 'scarf_gold';
+export type UnlockId = 'training' | 'surge' | 'premod' | 'archive' | 'resonator1' | 'resonator2' | 'scarf_ember' | 'scarf_void' | 'scarf_gold' | 'scarf_moss' | 'scarf_sketch' | 'scarf_ninth';
 
 export interface UnlockDef {
   id: UnlockId;
@@ -63,6 +63,8 @@ export interface UnlockDef {
   kind: 'refuge' | 'expedition' | 'resonator' | 'cosmetic';
   /** Another unlock, or a story flag, that must come first. */
   requires?: UnlockId | 'story:archivist';
+  /** Phase 7: found in the world, never sold; hidden in the shop until found. */
+  secret?: boolean;
 }
 
 export const UNLOCKS: readonly UnlockDef[] = [
@@ -75,7 +77,17 @@ export const UNLOCKS: readonly UnlockDef[] = [
   { id: 'scarf_ember', kind: 'cosmetic', cost: 35, name: N('Ember scarf'), text: N('A scarf dyed like a banked fire. Purely cosmetic.') },
   { id: 'scarf_void', kind: 'cosmetic', cost: 35, name: N('Fracture scarf'), text: N('Violet threads that never quite sit still. Purely cosmetic.') },
   { id: 'scarf_gold', kind: 'cosmetic', cost: 80, requires: 'story:archivist', name: N('Archivist’s scarf'), text: N('Gold leaf from the last page of the Archive. Purely cosmetic.') },
+  { id: 'scarf_moss', kind: 'cosmetic', cost: 0, secret: true, name: N('Mossback scarf'), text: N('Green and soft, and it smells faintly of acorns. A gift from something very large. Purely cosmetic.') },
+  { id: 'scarf_sketch', kind: 'cosmetic', cost: 0, secret: true, name: N('Sketch scarf'), text: N('Pencil grey, with the construction lines still showing. Purely cosmetic.') },
+  { id: 'scarf_ninth', kind: 'cosmetic', cost: 0, secret: true, name: N('Ninth scarf'), text: N('Black thread with one violet line nobody can follow to its end. Purely cosmetic.') },
 ];
+
+/** Gives a secret cosmetic found in the world (idempotent). True the first time. */
+export function grantCosmetic(save: SaveData, id: UnlockId): boolean {
+  if (save.unlocks.includes(id)) return false;
+  save.unlocks.push(id);
+  return true;
+}
 
 export const unlockDef = (id: string): UnlockDef | undefined => UNLOCKS.find((u) => u.id === id);
 export const hasUnlock = (save: SaveData, id: UnlockId): boolean => save.unlocks.includes(id);
@@ -86,6 +98,7 @@ export function canBuy(save: SaveData, id: string): BuyResult {
   const u = unlockDef(id);
   if (!u) return 'unknown';
   if (save.unlocks.includes(id)) return 'owned';
+  if (u.secret) return 'locked';
   if (u.requires === 'story:archivist' ? !save.story.archivist : u.requires && !save.unlocks.includes(u.requires)) return 'locked';
   if (save.shards < u.cost) return 'shards';
   return 'ok';

@@ -35,7 +35,7 @@ export function heartShop(ui: UI, save: SaveData, buy: (id: string) => void, equ
     const list = card.querySelector('.shop-list')!;
     for (const [kind, title] of groups) {
       list.append(h('h3', '', esc(title)));
-      for (const u of UNLOCKS.filter((x) => x.kind === kind)) {
+      for (const u of UNLOCKS.filter((x) => x.kind === kind && (!x.secret || save.unlocks.includes(x.id)))) {
         const state = canBuy(save, u.id);
         const row = h('div', `shop-row ${state}`);
         const owned = state === 'owned';

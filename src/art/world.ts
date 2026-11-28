@@ -10,11 +10,14 @@ const isGrassy = (ch: string) => ch === '.' || ch === ',' || ch === '"' || ch ==
  * Paints the whole ground layer once. Edges between materials are jittered with
  * noise so paths and shores look organic instead of tiled.
  */
-export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new Set()): HTMLCanvasElement {
+export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new Set(), paintAs: ReadonlyMap<string, string> = new Map()): HTMLCanvasElement {
   const W = map.pixelW;
   const H = map.pixelH;
   const pc = new PC(W, H);
-  const tileAt = (tx: number, ty: number) => (dynamicVoid.has(`${tx},${ty}`) ? 'v' : map.charAt(tx, ty));
+  const tileAt = (tx: number, ty: number) => {
+    const k = `${tx},${ty}`;
+    return dynamicVoid.has(k) ? 'v' : (paintAs.get(k) ?? map.charAt(tx, ty));
+  };
   const at = (x: number, y: number) => tileAt(Math.floor(x / TILE), Math.floor(y / TILE));
 
   for (let y = 0; y < H; y++) {
@@ -25,9 +28,9 @@ export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new
       let ch = at(x + jx, y + jy);
       // only soft materials blend; hard ones keep their tile edges
       const stoneish = (c: string) => c === 'q' || c === ';' || c === 'W' || c === 'C';
-      if (raw === '~' || raw === 'x' || raw === 'r' || raw === 'F' || raw === 'v' || raw === 'k') ch = raw;
+      if (raw === '~' || raw === 'x' || raw === 'r' || raw === 'F' || raw === 'v' || raw === 'k' || raw === 'w' || raw === '*' || raw === 'f' || raw === 'y') ch = raw;
       else if (stoneish(raw)) ch = stoneish(ch) ? ch : raw;
-      if ((ch === '~' || ch === 'x' || ch === 'r' || ch === 'v' || ch === 'k') && raw !== ch) ch = raw;
+      if ((ch === '~' || ch === 'x' || ch === 'r' || ch === 'v' || ch === 'k' || ch === 'w' || ch === '*' || ch === 'f' || ch === 'y') && raw !== ch) ch = raw;
       const n = fbm(x * 0.07, y * 0.07, 5);
       const h = hash2(x, y, 9);
       let c: Col;
@@ -54,6 +57,10 @@ export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new
         if (isGrassy(at(x + 5, y)) || isGrassy(at(x - 5, y)) || isGrassy(at(x, y + 5)) || isGrassy(at(x, y - 5))) {
           if (c === COBBLE_MORTAR && h < 0.6) c = PAL.grassDark;
         }
+      } else if (ch === 'w') {
+        c = woodColor(x, y, h);
+      } else if (ch === '*') {
+        c = forgottenColor(x, y, h);
       } else if (ch === 'v') {
         c = voidColor(x, y, H);
       } else if (ch === 'k') {
@@ -72,7 +79,7 @@ export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new
         c = PAL.water;
       } else if (ch === 'x') {
         c = PAL.riftVoid;
-      } else if (ch === 'F') {
+      } else if (ch === 'F' || ch === 'f') {
         c = h < 0.5 ? PAL.forestFloor : mix(PAL.forestFloor, PAL.grassDeep, 0.5);
       } else {
         // grass
@@ -123,8 +130,39 @@ export function paintGround(map: TileMap, dynamicVoid: ReadonlySet<string> = new
       }
     }
   }
-  paintWater(pc, map);
+  paintWater(pc, map, tileAt);
+  // thin water: the Fracture shows through (violet sparks a jump can cross)
+  for (let ty = 0; ty < map.h; ty++)
+    for (let tx = 0; tx < map.w; tx++) {
+      if (tileAt(tx, ty) !== 'y') continue;
+      for (let i = 0; i < 9; i++) {
+        const x = tx * TILE + Math.floor(hash2(tx, ty, 80 + i) * 16);
+        const y = ty * TILE + Math.floor(hash2(tx, ty, 90 + i) * 16);
+        pc.px(x, y, i % 3 ? 0xa98cff : 0xe6dcff);
+      }
+    }
   return pc.toCanvas();
+}
+
+/** Heartwood: the floor inside the hollow tree, warm rings and grain. */
+function woodColor(x: number, y: number, h: number): Col {
+  const ring = Math.floor(Math.hypot((x % 64) - 32, ((y * 1.6) % 64) - 32) / 3) % 3;
+  let c: Col = ring === 0 ? 0x7a5236 : ring === 1 ? 0x8c6040 : 0x6e4a30;
+  if (h < 0.05) c = 0x5a3a26;
+  else if (h > 0.97) c = 0xa8784e;
+  return c;
+}
+
+/** The Forgotten Chamber: dark slate with seams of violet light and tiny stars. */
+function forgottenColor(x: number, y: number, h: number): Col {
+  const sx = Math.floor((x + (Math.floor(y / 10) % 2) * 5) / 10);
+  const sy = Math.floor(y / 10);
+  const lx = (x + (Math.floor(y / 10) % 2) * 5) % 10;
+  const ly = y % 10;
+  let c: Col = hash2(sx, sy, 7) < 0.5 ? 0x231c3c : 0x2a2248;
+  if (lx === 0 || ly === 0) c = fbm(x * 0.1, y * 0.1, 13) > 0.55 ? 0x8a6ae0 : 0x15112a;
+  if (h < 0.004) c = 0xe6dcff;
+  return c;
 }
 
 /** The abyss: deep indigo, darker toward the bottom of the map, with nebulae and stars. */
@@ -270,10 +308,13 @@ function shadeRect(pc: PC, x: number, y: number, w: number, h: number): void {
  * Water as a pixel mask: tile water eroded by noise near the shore and rounded at
  * corners, then shaded by distance to land (foam, shallows, depths).
  */
-function paintWater(pc: PC, map: TileMap): void {
+function paintWater(pc: PC, map: TileMap, tileAt: (tx: number, ty: number) => string = (tx, ty) => map.charAt(tx, ty)): void {
   const W = map.pixelW;
   const H = map.pixelH;
-  const isTileWater = (x: number, y: number) => map.charAt(Math.floor(x / TILE), Math.floor(y / TILE)) === '~';
+  const isTileWater = (x: number, y: number) => {
+    const c = tileAt(Math.floor(x / TILE), Math.floor(y / TILE));
+    return c === '~' || c === 'y';
+  };
   const mask = new Uint8Array(W * H);
   let any = false;
   for (let y = 0; y < H; y++) {
@@ -366,7 +407,7 @@ export function paintRowStrip(map: TileMap, ty: number): HTMLCanvasElement | nul
   let any = false;
   for (let tx = 0; tx < map.w; tx++) {
     const c = map.charAt(tx, ty);
-    if (c === 'F' || c === '#' || c === 'R' || c === 'W' || c === 'C') any = true;
+    if (c === 'F' || c === 'f' || c === '#' || c === 'R' || c === 'W' || c === 'C') any = true;
   }
   if (!any) return null;
   const pc = new PC(map.pixelW, TILE + STRIP_OVER);
@@ -375,6 +416,14 @@ export function paintRowStrip(map: TileMap, ty: number): HTMLCanvasElement | nul
     const c = map.charAt(tx, ty);
     const x0 = tx * TILE;
     if (c === 'F') paintCanopyChunk(pc, map, tx, ty, x0, oy);
+    else if (c === 'f') {
+      paintCanopyChunk(pc, map, tx, ty, x0, oy);
+      // the world was never finished here: a faint construction grid over the leaves
+      for (let i = 0; i < TILE; i += 4)
+        for (let j = -6; j < TILE; j += 1) {
+          if ((j + 6) % 4 === 0 || i % 4 === 0) if (hash2(x0 + i, j, 17) < 0.55) pc.px(x0 + i, oy + j, 0xcfe8ff, 120);
+        }
+    }
     else if (c === '#') paintRock(pc, tx, ty, x0, oy);
     else if (c === 'R') paintPillar(pc, tx, ty, x0, oy);
     else if (c === 'W') paintRuinWall(pc, map, tx, ty, x0, oy);

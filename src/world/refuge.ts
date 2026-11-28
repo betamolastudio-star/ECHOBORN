@@ -17,7 +17,9 @@ import { applyLoadout } from './grove.ts';
  * training ground, the Expedition Table, the Memory Archive, the Heart Crystal (where
  * Memory Shards are spent) and the Archivist's gate.
  */
-export const REFUGE_W = 50;
+/** Phase 7 widened the map east (columns 50+ are forest, except the Forgotten Chamber); the village itself is unchanged. */
+export const REFUGE_W = 60;
+const VILLAGE_W = 50;
 export const REFUGE_H = 40;
 
 export const REFUGE_SPOTS = {
@@ -41,7 +43,11 @@ export function buildRefugeRows(): string[] {
   // a forest ring with a ragged inner edge
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
-      const edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+      if (x >= VILLAGE_W) {
+        set(x, y, 'F');
+        continue;
+      }
+      const edge = Math.min(x, y, VILLAGE_W - 1 - x, H - 1 - y);
       if (edge < 2 || (edge < 4 && fbm(x * 0.35, y * 0.35, 3) > 0.55)) set(x, y, 'F');
       else if (fbm(x * 0.25, y * 0.25, 7) > 0.62) set(x, y, ',');
       else if (hash2(x, y, 4) < 0.05) set(x, y, '"');
@@ -96,6 +102,18 @@ export function buildRefugeRows(): string[] {
     set(x, 38, '=');
     set(x, 39, '=');
   }
+  // --- Phase 7 (see src/secrets/layout.ts)
+  // the empty house in the north-west corner (open to the south)
+  for (let y = 3; y <= 7; y++) for (let x = 3; x <= 9; x++) set(x, y, '.');
+  for (let y = 4; y <= 6; y++) for (let x = 4; x <= 8; x++) set(x, y, 'w');
+  // the pond islet: a strip of thin water from the north shore is the only way (a Blink)
+  set(42, 32, '.');
+  set(42, 30, 'y');
+  set(42, 31, 'y');
+  // the sealed passage east of the archive, and the Forgotten Chamber beyond the forest
+  for (let x = 46; x <= 51; x++) for (let y = 5; y <= 6; y++) set(x, y, x >= 48 ? 'r' : '.');
+  for (let y = 2; y <= 9; y++) for (let x = 52; x <= 57; x++) set(x, y, '*');
+  for (const [x, y] of [[52, 2], [57, 2], [52, 9], [57, 9]] as [number, number][]) set(x, y, 'F');
   set(25, 38, 'E');
   set(25, 35, 'n');
   set(28, 23, 'L');

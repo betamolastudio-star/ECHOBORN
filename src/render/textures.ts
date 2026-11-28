@@ -18,6 +18,11 @@ export const SCARVES: Record<string, [number, number, number]> = {
   scarf_ember: [0xe0573a, 0xffa070, 0x9c3220],
   scarf_void: [0x8a5ad6, 0xc8a8ff, 0x5a3496],
   scarf_gold: [0xe0b14f, 0xfff0a0, 0xa6762f],
+  scarf_moss: [0x6a9c58, 0xa8dc7c, 0x3f6a3a],
+  scarf_sketch: [0x9a9aa6, 0xe8e8f0, 0x5a5a66],
+  scarf_ninth: [0x2a2240, 0xa98cff, 0x15112a],
+  /** The Impossible Reflection: a scarf faded by twelve years of weather. */
+  scarf_faded: [0x8aa6a2, 0xc8d8d4, 0x5a706c],
 };
 
 function recolor(src: HTMLCanvasElement, [base, light, dark]: [number, number, number]): HTMLCanvasElement {

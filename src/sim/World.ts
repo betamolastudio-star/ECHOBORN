@@ -46,6 +46,8 @@ export type Fx =
   | { t: 'erasure'; x: number; y: number }
   | { t: 'residue'; x: number; y: number; kind: string; ev: 'spawn' | 'fix' | 'burst' | 'carry' | 'drop' | 'eaten' }
   | { t: 'shake'; amount: number; dur: number }
+  /** A Phase 7 micro event (bird, clock, cat...): drawn by the renderer. */
+  | { t: 'micro'; id: string; x: number; y: number; v: number }
   | { t: 'sfx'; id: string; x?: number; y?: number };
 
 /** Gameplay events for the game layer (UI, progression, save, telemetry). */
@@ -77,7 +79,10 @@ export type GameEvent =
   | { t: 'archivistRec' }
   | { t: 'archivistBacklash' }
   | { t: 'runExit' }
-  | { t: 'residueLeft'; kind: string };
+  | { t: 'residueLeft'; kind: string }
+  /** Phase 7: a secret prop was used (curio, relic, tripwire, echo touch). See src/secrets/engine.ts. */
+  | { t: 'secret'; kind: 'curio' | 'relic' | 'zone' | 'echo'; id: string; tag?: string }
+  | { t: 'micro'; id: string };
 
 export class World {
   tick = 0;

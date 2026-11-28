@@ -32,6 +32,11 @@ export const GROUND_FLAGS: Record<string, number> = {
   C: F_WALK | F_SHOT, // crystal cluster
   // The Hollow Refuge
   u: 0, // warm cobbles
+  // Phase 7
+  w: 0, // heartwood floor (inside the hollow tree, the workshop)
+  '*': 0, // the Forgotten Chamber's slate
+  f: F_WALK | F_SHOT | F_BLINK, // unfinished forest: looks like forest, a Blink goes through
+  y: F_WALK | F_WATER | F_BLINK, // thin water: the Fracture shows through, a Blink crosses it
 };
 
 /** What ground to paint under a prop / spawn char. */

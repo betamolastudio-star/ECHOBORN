@@ -75,6 +75,29 @@ export function buildCrossingRows(): string[] {
   k.rect(50, 10, 56, 12, 'v'); // where the bridge fell
   k.rect(18, 0, 20, 0, 'q'); // the stair beyond the Spire door (to the Refuge)
 
+  // --- Phase 7 (see src/secrets/layout.ts)
+  // the clock island west of the arrival plaza, and the clock room behind a walled door
+  k.blob(19, 45, 3, 2.2, 'q', 31);
+  k.rect(16, 44, 21, 46, 'q');
+  k.rect(22, 45, 24, 45, 'k');
+  k.rect(14, 45, 15, 45, 'k');
+  k.rect(10, 44, 13, 46, 'r');
+  // the house of the frozen dinner, east of the plaza
+  k.blob(45, 45, 3.5, 2.6, 'q', 32);
+  k.rect(41, 43, 49, 47, 'q');
+  k.rect(39, 45, 40, 45, 'k');
+  k.rect(43, 43, 48, 43, 'W');
+  k.rect(48, 43, 48, 47, 'W');
+  k.rect(43, 47, 48, 47, 'W');
+  // the broken bridge south of the star chart, its ghost span and the viewpoint
+  k.rect(52, 34, 53, 34, 'k');
+  k.blob(55, 40.5, 3.5, 2, 'q', 33);
+  k.rect(52, 39, 58, 42, 'q');
+  // the bell-ringer's alcove behind the braziers on the north-east ledge
+  k.rect(59, 6, 59, 6, 'q');
+  k.rect(61, 5, 63, 7, 'r');
+  k.rect(60, 6, 60, 6, 'q');
+
   // --- surface detail: fracture-touched grass and a few greener patches
   for (let y = 0; y < k.h; y++)
     for (let x = 0; x < k.w; x++) {

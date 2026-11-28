@@ -27,7 +27,7 @@ test('save v4: a Phase 5 (v3) save keeps everything and gets sensible story defa
   };
   const s = parseSave(JSON.stringify(v3));
   assert.equal(s.v, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 4);
+  assert.ok(SAVE_VERSION >= 4);
   assert.deepEqual(s.owned, ['ember', 'blink', 'pulse']);
   assert.deepEqual(s.fusions, ['ember>blink']);
   assert.equal(s.shards, 42);

@@ -28,7 +28,17 @@ export function lyraSpot(area: string, save: SaveData): [number, number] | null 
 export function memoryAvailable(m: MemoryDef, save: SaveData): boolean {
   if (m.after?.boss && !save.bosses.includes(m.after.boss)) return false;
   if (m.after?.encounter && !save.encounters.includes(m.after.encounter)) return false;
+  if (m.after?.flag && !save.world.flags.includes(m.after.flag)) return false;
   return true;
+}
+
+/** Adds the memory crystals that became available since the area was built (a flag set mid-visit). */
+export function syncMemories(areaId: string, world: World, save: SaveData): void {
+  for (const m of MEMORIES) {
+    if (m.area !== areaId || m.noCrystal || !memoryAvailable(m, save)) continue;
+    if (world.props.some((p) => p instanceof MemoryEcho && p.memory === m.id)) continue;
+    world.addProp(new MemoryEcho(T(m.at[0]), T(m.at[1]), m.id, save.story.memories.includes(m.id)));
+  }
 }
 
 export function placeStory(areaId: string, world: World, save: SaveData): void {
@@ -43,10 +53,7 @@ export function placeStory(areaId: string, world: World, save: SaveData): void {
     if (choice === 'keep') world.addProp(new Keepsake(T(27), T(24), 'lantern'));
     if (choice === 'seal') world.addProp(new Keepsake(T(22), T(26), 'lectern'));
   }
-  for (const m of MEMORIES) {
-    if (m.area !== areaId || !memoryAvailable(m, save)) continue;
-    world.addProp(new MemoryEcho(T(m.at[0]), T(m.at[1]), m.id, save.story.memories.includes(m.id)));
-  }
+  syncMemories(areaId, world, save);
 }
 
 /** A memory that plays by itself right now (boss memories, the first time). */

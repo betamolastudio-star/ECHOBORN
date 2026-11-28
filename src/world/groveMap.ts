@@ -92,6 +92,42 @@ export function buildGroveRows(): string[] {
   blob(g, 14, 40, 2.5, 1.6, '~', 7);
   blob(g, 52, 35, 3, 2.2, '~', 8);
 
+  // --- Phase 7: places the Grove keeps for the curious (see src/secrets/layout.ts)
+  // the Hollow Tree: a chamber in the forest wall above the waking clearing, entered
+  // through a slit between the great tree's roots
+  rect(g, 11, 29, 15, 30, 'w');
+  rect(g, 12, 31, 12, 32, 'w');
+  // the Dry Roots: a hollow south of the waking clearing
+  rect(g, 5, 43, 7, 44, 'w');
+  rect(g, 6, 42, 6, 42, '=');
+  // the Wisp Glade, north of the ember clearing, along a deer trail
+  blob(g, 7, 6, 4, 2.6, '.', 21);
+  path(g, [[9, 16], [9, 13], [8, 13], [8, 11], [7, 11], [7, 6]], '=', 1);
+  // the mushroom glade south of the meadow (five mushrooms, five tiles apart)
+  rect(g, 18, 31, 29, 38, '.');
+  for (const [x, y] of [[18, 31], [29, 31], [18, 38], [29, 38], [18, 35]] as [number, number][]) set(g, x, y, 'F');
+  path(g, [[23, 26], [23, 31]], '=', 1);
+  // the Silent Pond: a still water between the quiet pool and a sunken grotto
+  rect(g, 32, 33, 34, 35, 'r');
+  rect(g, 35, 32, 41, 36, '~');
+  rect(g, 42, 33, 43, 35, '.');
+  path(g, [[42, 34], [45, 34]], '=', 1);
+  // the Forgotten Camp, east of the hollow
+  blob(g, 59, 20, 4.5, 3, '.', 23);
+  path(g, [[52, 21], [57, 20]], '=', 2);
+  // the Three Stones, west of the twin plates, and the cell behind the slab
+  blob(g, 33, 6, 4, 2.2, '.', 24);
+  path(g, [[40, 4], [38, 4], [35, 5]], '=', 2);
+  rect(g, 28, 5, 30, 5, '=');
+  rect(g, 25, 4, 27, 6, 'r');
+  // the Sleeping Guardian's nook, behind a low rock wall south of the Rootwood
+  rect(g, 63, 41, 72, 41, '#');
+  rect(g, 62, 42, 73, 44, '.');
+  // a path east of the shrine that leads nowhere... and the unfinished corner behind it
+  path(g, [[49, 8], [58, 8]], '=', 1);
+  rect(g, 59, 7, 60, 9, 'f');
+  rect(g, 61, 6, 67, 10, 'w');
+
   // --- decoration (deterministic noise)
   for (let y = 0; y < GROVE_H; y++) {
     for (let x = 0; x < GROVE_W; x++) {

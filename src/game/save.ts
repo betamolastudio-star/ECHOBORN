@@ -1,8 +1,9 @@
 import { ALL_ECHOES, type EchoId } from '../sim/echo/types.ts';
 import { ALL_UPGRADES, type UpgradeId } from '../sim/upgrades.ts';
 import { newStory, parseStory, type StoryState } from '../story/state.ts';
+import { newWorldState, parseWorldState, type WorldState } from '../secrets/state.ts';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** Areas a save can resume in. Expeditions are never resumed: a reload abandons the run. */
 export type SavedArea = 'grove' | 'crossing' | 'refuge' | 'stacks';
@@ -86,6 +87,9 @@ export interface SaveData {
   fusionUse: Record<string, number>;
   /** Run modifiers picked at least once (the Fracture compass offers these before a run). */
   modsFound: string[];
+  // ---- v5 (Phase 7)
+  /** Secrets, Lost Relics, world-change flags and area visits. */
+  world: WorldState;
 }
 
 export const DEFAULT_BINDINGS: Record<ActionName, string[]> = {
@@ -130,6 +134,7 @@ export const newSave = (): SaveData => ({
   runs: { started: 0, completed: 0, abandoned: 0, best: {}, history: [], active: null },
   fusionUse: {},
   modsFound: [],
+  world: newWorldState(),
 });
 
 const ECHO_IDS = new Set<string>(ALL_ECHOES);
@@ -231,5 +236,6 @@ export function parseSave(raw: string | null): SaveData {
     },
     fusionUse,
     modsFound: [...new Set(strArr(o.modsFound))],
+    world: parseWorldState(o.world),
   };
 }

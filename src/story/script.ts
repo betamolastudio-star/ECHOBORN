@@ -203,7 +203,32 @@ export function villagerLineV6(who: string, s: { runs: number; keys: number; arc
 // ------------------------------------------------------------------ cinematics
 
 /** Positions are in tiles; seconds for durations. */
-export type ActorSprite = 'lyra' | 'orren' | 'watcher' | 'knight' | 'child' | 'teo' | 'keeper' | 'villager' | 'smith';
+export type ActorSprite = 'lyra' | 'orren' | 'watcher' | 'knight' | 'child' | 'teo' | 'keeper' | 'villager' | 'smith' | 'hero' | 'archivist' | 'bram' | 'scribe' | 'kid' | 'ancient';
+
+/** Phase 7 "stage" commands: weather, light and visions drawn by the renderer (see GameScene.stage). */
+export type StageCmd =
+  | 'rain'
+  | 'rainFreeze'
+  | 'rainResume'
+  | 'flash'
+  | 'grade'
+  | 'shatter'
+  | 'orbitEchoes'
+  | 'vista'
+  | 'vistaOff'
+  | 'silence'
+  | 'shaft'
+  | 'heroTo'
+  | 'distort'
+  | 'reflection'
+  | 'heartSing'
+  | 'mushDance'
+  | 'sleeperWake'
+  | 'cupDown'
+  | 'crack'
+  | 'sealOpen'
+  | 'clockRun'
+  | 'notes';
 
 export type Step =
   | { k: 'wait'; s: number }
@@ -212,7 +237,7 @@ export type Step =
   | { k: 'fade'; to: number; s: number }
   | { k: 'memory'; on: boolean }
   | { k: 'bars'; on: boolean }
-  | { k: 'actor'; id: string; sprite: ActorSprite; x: number; y: number; ghost?: boolean; flip?: boolean; s?: number }
+  | { k: 'actor'; id: string; sprite: ActorSprite; x: number; y: number; ghost?: boolean; flip?: boolean; s?: number; tint?: number; alpha?: number }
   | { k: 'move'; id: string; x: number; y: number; s: number; wait?: boolean }
   | { k: 'pose'; id: string; frame: 0 | 1 | 2 }
   | { k: 'remove'; id: string; s?: number }
@@ -222,7 +247,12 @@ export type Step =
   | { k: 'music'; track: string }
   | { k: 'fx'; t: 'rift' | 'upgrade' | 'spawn'; x: number; y: number }
   | { k: 'shake'; a: number; s: number }
-  | { k: 'title'; text: string; sub?: string; s: number };
+  | { k: 'title'; text: string; sub?: string; s: number }
+  /** Moderate camera zoom (1 = normal); always reset when the scene ends. */
+  | { k: 'zoom'; to: number; s: number }
+  | { k: 'stage'; cmd: StageCmd; x?: number; y?: number; v?: number; s?: number }
+  /** A small bubble over an actor (or 'hero'): ? ! … ♪ */
+  | { k: 'emote'; id: string; icon: string; s?: number };
 
 export type Effect = { meet: CharacterId } | { memory: string } | { discovery: string };
 
@@ -376,6 +406,377 @@ SCENES['scene:end'] = {
   ],
 };
 
+// ------------------------------------------------------------------ Phase 7 cinematics (docs/CINEMATIC_EXPANSION.md)
+
+/** C1: rain over the quiet pool; the drops stop, a small figure crosses, then the rain falls again. */
+SCENES['scene:rain'] = {
+  id: 'scene:rain',
+  effects: [{ discovery: N('In the Grove, the rain stopped in mid-air while a small figure with a lantern crossed the pool.') }],
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'stage', cmd: 'silence' },
+    { k: 'cam', x: 50, y: 33, s: 1.4 },
+    { k: 'stage', cmd: 'rain', v: 1 },
+    { k: 'wait', s: 2.4 },
+    { k: 'zoom', to: 1.12, s: 1.6 },
+    { k: 'stage', cmd: 'rainFreeze' },
+    { k: 'sfx', id: 'freeze' },
+    { k: 'wait', s: 1 },
+    { k: 'actor', id: 'shade', sprite: 'bram', x: 46.2, y: 32.2, s: 1, tint: 0x9aa6b8, alpha: 0.75 },
+    { k: 'move', id: 'shade', x: 49.4, y: 32, s: 2.4, wait: true },
+    { k: 'pose', id: 'shade', frame: 2 },
+    { k: 'wait', s: 1.4 },
+    { k: 'emote', id: 'hero', icon: '…' },
+    { k: 'pose', id: 'shade', frame: 0 },
+    { k: 'move', id: 'shade', x: 53, y: 31.4, s: 2 },
+    { k: 'remove', id: 'shade', s: 1.4 },
+    { k: 'wait', s: 0.8 },
+    { k: 'stage', cmd: 'rainResume' },
+    { k: 'zoom', to: 1, s: 1.4 },
+    { k: 'wait', s: 1.8 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** C3: the Watcher on a distant bridge; a distortion; for an instant, your own silhouette where it stood. */
+SCENES['scene:watcher.returns'] = {
+  id: 'scene:watcher.returns',
+  effects: [{ meet: 'watcher' }, { discovery: N('The Watcher stood on the arrival bridge. When it vanished, your own shape stood there for a moment.') }],
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'cam', x: 54, y: 39.5, s: 0.6 },
+    { k: 'actor', id: 'w', sprite: 'watcher', x: 32, y: 38.4, s: 0.1 },
+    { k: 'cam', x: 33, y: 38, s: 2.4 },
+    { k: 'zoom', to: 1.25, s: 1.2 },
+    { k: 'wait', s: 0.8 },
+    { k: 'pose', id: 'w', frame: 1 },
+    { k: 'wait', s: 0.6 },
+    { k: 'zoom', to: 1, s: 0.6 },
+    { k: 'cam', x: 53.5, y: 40, s: 1.2 },
+    { k: 'stage', cmd: 'heroTo', x: 52.6, y: 40.2, s: 0.8 },
+    { k: 'emote', id: 'hero', icon: '!' },
+    { k: 'cam', x: 33, y: 38, s: 0.9 },
+    { k: 'stage', cmd: 'distort', x: 32, y: 38.4 },
+    { k: 'sfx', id: 'rift' },
+    { k: 'remove', id: 'w', s: 0.15 },
+    { k: 'actor', id: 'sil', sprite: 'hero', x: 32, y: 38.4, s: 0.08, tint: 0x3a2a66, alpha: 0.9 },
+    { k: 'wait', s: 0.45 },
+    { k: 'remove', id: 'sil', s: 0.25 },
+    { k: 'wait', s: 0.9 },
+    { k: 'follow', s: 1 },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** The viewpoint: an optional panorama of the ruins (repeatable from the viewing stone). */
+SCENES['scene:vista'] = {
+  id: 'scene:vista',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'zoom', to: 0.85, s: 1 },
+    { k: 'cam', x: 45, y: 44, s: 2.2 },
+    { k: 'cam', x: 32, y: 31, s: 2.6 },
+    { k: 'cam', x: 32, y: 19, s: 2.4 },
+    { k: 'cam', x: 19, y: 6, s: 2.6 },
+    { k: 'cam', x: 19, y: 1.5, s: 1.6 },
+    { k: 'wait', s: 0.8 },
+    { k: 'zoom', to: 1, s: 1 },
+    { k: 'follow', s: 1.6 },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** C4: Orren's Regret. The memory, then the present: one line. */
+SCENES['scene:regret'] = {
+  id: 'scene:regret',
+  effects: [{ memory: 'mem:refuge.regret' }, { discovery: N('Orren drew two Resonators the night of the Fracture. He remembers finishing one.') }],
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'memory', on: true },
+    { k: 'sfx', id: 'memory' },
+    { k: 'cam', x: 7, y: 11, s: 0.8 },
+    { k: 'title', text: N('Orren’s Regret'), sub: N('Echo Memory'), s: 1.6 },
+    { k: 'actor', id: 'ring', sprite: 'ancient', x: 8.6, y: 11.4, ghost: true, s: 0.6 },
+    { k: 'actor', id: 'o', sprite: 'orren', x: 6.6, y: 11.4, ghost: true, s: 0.6, tint: 0xe0d0ff },
+    { k: 'say', line: line('orren', N('Steady. The core takes a whole future. Steady…'), 'neutral', N('A younger Orren')), s: 2.6 },
+    { k: 'fx', t: 'upgrade', x: 8.6, y: 10.6 },
+    { k: 'wait', s: 0.8 },
+    { k: 'stage', cmd: 'crack', x: 8.6, y: 10.6 },
+    { k: 'sfx', id: 'crack' },
+    { k: 'shake', a: 3, s: 0.4 },
+    { k: 'move', id: 'o', x: 7.9, y: 11.3, s: 0.35, wait: true },
+    { k: 'say', line: line('orren', N('No. No, not yet. Hold—'), 'worried', N('A younger Orren')), s: 1.8 },
+    { k: 'stage', cmd: 'flash', v: 0xffffff },
+    { k: 'remove', id: 'o', s: 0.1 },
+    { k: 'remove', id: 'ring', s: 0.1 },
+    { k: 'wait', s: 0.6 },
+    { k: 'memory', on: false },
+    { k: 'follow', s: 0.6 },
+    { k: 'talk', id: 'talk:orren.regret' },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** C5: the Archivist's Warning, the first time you walk into the Stacks. */
+SCENES['scene:archive.warning'] = {
+  id: 'scene:archive.warning',
+  effects: [{ meet: 'archivist' }],
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'cam', x: 20, y: 26, s: 0.6 },
+    { k: 'zoom', to: 0.85, s: 2.4 },
+    { k: 'cam', x: 20, y: 15, s: 3 },
+    { k: 'say', line: line('archivist', N('Every page here was a life someone chose to keep.'), 'neutral', N('A voice')), s: 3 },
+    { k: 'actor', id: 'a', sprite: 'archivist', x: 20, y: 11.5, s: 2.2, alpha: 0.9 },
+    { k: 'zoom', to: 1.15, s: 1.8 },
+    { k: 'wait', s: 0.6 },
+    { k: 'say', line: line('archivist', N('Go home, Echoborn. Some futures should stay unread.')), s: 3.2 },
+    { k: 'remove', id: 'a', s: 1.2 },
+    { k: 'zoom', to: 1, s: 1 },
+    { k: 'follow', s: 1 },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** C6: the Ninth Echo. A world where the Fracture never happened, for a few seconds. */
+SCENES['scene:ninth'] = {
+  id: 'scene:ninth',
+  effects: [{ discovery: N('The ninth was never lost. It was never allowed to exist.') }],
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'stage', cmd: 'silence' },
+    { k: 'cam', x: 54.5, y: 5.2, s: 1 },
+    { k: 'sfx', id: 'memory' },
+    { k: 'zoom', to: 1.3, s: 2 },
+    { k: 'stage', cmd: 'flash', v: 0xffffff, s: 1.2 },
+    { k: 'zoom', to: 0.9, s: 0.05 },
+    { k: 'stage', cmd: 'grade', v: 1 },
+    { k: 'music', track: 'theme' },
+    { k: 'cam', x: 22, y: 21, s: 0.05 },
+    { k: 'actor', id: 'teo', sprite: 'teo', x: 23.4, y: 22.6, s: 0.4 },
+    { k: 'actor', id: 'lyra', sprite: 'lyra', x: 24.6, y: 22.8, s: 0.4, flip: true },
+    { k: 'actor', id: 'hale', sprite: 'knight', x: 27.4, y: 23.6, s: 0.4 },
+    { k: 'actor', id: 'bram', sprite: 'bram', x: 26.4, y: 24, s: 0.4 },
+    { k: 'actor', id: 'k1', sprite: 'keeper', x: 30, y: 20.2, s: 0.4, flip: true },
+    { k: 'actor', id: 'v1', sprite: 'villager', x: 20.2, y: 19.4, s: 0.4 },
+    { k: 'actor', id: 'v2', sprite: 'scribe', x: 31.2, y: 23.4, s: 0.4, flip: true },
+    { k: 'cam', x: 26, y: 21, s: 3.2 },
+    { k: 'say', line: line('lyra', N('Teo! You’re late again.'), 'smile'), s: 2.2 },
+    { k: 'emote', id: 'teo', icon: '♪' },
+    { k: 'cam', x: 28, y: 19, s: 2.4 },
+    { k: 'stage', cmd: 'shatter' },
+    { k: 'sfx', id: 'erasure' },
+    { k: 'shake', a: 4, s: 0.6 },
+    { k: 'remove', id: 'teo', s: 0.2 },
+    { k: 'remove', id: 'lyra', s: 0.2 },
+    { k: 'remove', id: 'hale', s: 0.2 },
+    { k: 'remove', id: 'bram', s: 0.2 },
+    { k: 'remove', id: 'k1', s: 0.2 },
+    { k: 'remove', id: 'v1', s: 0.2 },
+    { k: 'remove', id: 'v2', s: 0.2 },
+    { k: 'stage', cmd: 'grade', v: 0 },
+    { k: 'stage', cmd: 'flash', v: 0xa98cff, s: 0.8 },
+    { k: 'cam', x: 54.5, y: 5.2, s: 0.05 },
+    { k: 'zoom', to: 1, s: 0.05 },
+    { k: 'wait', s: 0.8 },
+    { k: 'title', text: N('The ninth was never lost. It was never allowed to exist.'), sub: '', s: 4.4 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** C7: A World Remembered. Places you changed, the echoes around you, the camera pulling away. */
+SCENES['scene:remembered'] = {
+  id: 'scene:remembered',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'music', track: 'theme' },
+    { k: 'stage', cmd: 'heroTo', x: 25, y: 24.4, s: 0.05 },
+    { k: 'cam', x: 25, y: 23.6, s: 1.2 },
+    { k: 'stage', cmd: 'vista', v: 0 },
+    { k: 'wait', s: 2.8 },
+    { k: 'stage', cmd: 'vista', v: 1 },
+    { k: 'wait', s: 2.8 },
+    { k: 'stage', cmd: 'vista', v: 2 },
+    { k: 'wait', s: 2.8 },
+    { k: 'stage', cmd: 'vistaOff' },
+    { k: 'stage', cmd: 'orbitEchoes', v: 1 },
+    { k: 'emote', id: 'hero', icon: '♪' },
+    { k: 'wait', s: 1.4 },
+    { k: 'zoom', to: 0.72, s: 4.6 },
+    { k: 'title', text: N('A World Remembered'), sub: N('Chapter One'), s: 3.4 },
+    { k: 'stage', cmd: 'orbitEchoes', v: 0 },
+    { k: 'zoom', to: 1, s: 1.2 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
+// ---- short scenes of the easter eggs and secrets (ambient: the HUD stays)
+
+SCENES['scene:mushrooms'] = {
+  id: 'scene:mushrooms',
+  ambient: true,
+  steps: [
+    { k: 'cam', x: 24, y: 34.5, s: 0.8 },
+    { k: 'stage', cmd: 'mushDance' },
+    { k: 'wait', s: 5.4 },
+    { k: 'emote', id: 'hero', icon: '♪' },
+    { k: 'wait', s: 0.8 },
+    { k: 'follow', s: 0.6 },
+  ],
+};
+
+SCENES['scene:guardian'] = {
+  id: 'scene:guardian',
+  ambient: true,
+  steps: [
+    { k: 'cam', x: 67.5, y: 41.5, s: 0.8 },
+    { k: 'stage', cmd: 'sleeperWake' },
+    { k: 'wait', s: 1.6 },
+    { k: 'emote', id: 'hero', icon: '!' },
+    { k: 'wait', s: 2.2 },
+    { k: 'shake', a: 3, s: 0.4 },
+    { k: 'wait', s: 2.6 },
+    { k: 'follow', s: 0.8 },
+  ],
+};
+
+SCENES['scene:reflection'] = {
+  id: 'scene:reflection',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'cam', x: 4, y: 29.6, s: 0.8 },
+    { k: 'zoom', to: 1.35, s: 1 },
+    { k: 'stage', cmd: 'reflection', v: 1 },
+    { k: 'wait', s: 3.6 },
+    { k: 'emote', id: 'hero', icon: '?' },
+    { k: 'stage', cmd: 'reflection', v: 0 },
+    { k: 'wait', s: 0.8 },
+    { k: 'zoom', to: 1, s: 0.8 },
+    { k: 'follow', s: 0.6 },
+    { k: 'bars', on: false },
+  ],
+};
+
+SCENES['scene:melody'] = {
+  id: 'scene:melody',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'cam', x: 25, y: 19, s: 1.2 },
+    { k: 'stage', cmd: 'heartSing' },
+    { k: 'wait', s: 3.6 },
+    { k: 'say', line: line('pip', N('It’s singing! I TOLD everyone it could sing!'), 'neutral', N('Pip')), s: 2.6 },
+    { k: 'wait', s: 1.6 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
+SCENES['scene:seal'] = {
+  id: 'scene:seal',
+  ambient: true,
+  steps: [
+    { k: 'cam', x: 48, y: 6, s: 1 },
+    { k: 'stage', cmd: 'sealOpen' },
+    { k: 'sfx', id: 'stoneSlide' },
+    { k: 'wait', s: 2.4 },
+    { k: 'follow', s: 0.8 },
+  ],
+};
+
+SCENES['scene:clock'] = {
+  id: 'scene:clock',
+  ambient: true,
+  steps: [
+    { k: 'cam', x: 18, y: 44.5, s: 0.7 },
+    { k: 'stage', cmd: 'clockRun' },
+    { k: 'wait', s: 2.6 },
+    { k: 'sfx', id: 'bell' },
+    { k: 'cam', x: 15, y: 45, s: 0.8 },
+    { k: 'sfx', id: 'stoneSlide' },
+    { k: 'wait', s: 1.2 },
+    { k: 'follow', s: 0.6 },
+  ],
+};
+
+TALKS['talk:orren.regret'] = {
+  id: 'talk:orren.regret',
+  lines: [
+    line('orren', N('So the drawer told you. I drew two rings that night.'), 'worried'),
+    line('orren', N('I remember finishing one. The other is on your hand.'), 'worried'),
+  ],
+};
+
+/** Memories and scenes the Memory Archive can play again (anything with a choice stays out). */
+export const REPLAYABLE: readonly string[] = [
+  'scene:lyra',
+  'scene:watcher.gap',
+  'scene:ruins',
+  'scene:knight',
+  'scene:watcher.bridge',
+  'scene:archive',
+  'scene:end',
+  'scene:rain',
+  'scene:watcher.returns',
+  'scene:regret',
+  'scene:archive.warning',
+  'scene:ninth',
+  'scene:remembered',
+  'scene:vista',
+  'scene:mushrooms',
+  'scene:melody',
+];
+
+/** Where each replayable scene happens (the replay rebuilds that area out of time). */
+export const SCENE_AREA: Record<string, 'grove' | 'crossing' | 'refuge' | 'stacks'> = {
+  'scene:lyra': 'grove',
+  'scene:watcher.gap': 'grove',
+  'scene:rootbound': 'grove',
+  'scene:rain': 'grove',
+  'scene:mushrooms': 'grove',
+  'scene:guardian': 'grove',
+  'scene:ruins': 'crossing',
+  'scene:knight': 'crossing',
+  'scene:watcher.bridge': 'crossing',
+  'scene:watcher.returns': 'crossing',
+  'scene:vista': 'crossing',
+  'scene:reflection': 'crossing',
+  'scene:clock': 'crossing',
+  'scene:archive': 'stacks',
+  'scene:archive.warning': 'stacks',
+  'scene:end': 'refuge',
+  'scene:regret': 'refuge',
+  'scene:ninth': 'refuge',
+  'scene:remembered': 'refuge',
+  'scene:melody': 'refuge',
+  'scene:seal': 'refuge',
+  'scene:orren': 'refuge',
+  'scene:lyra.refuge': 'refuge',
+  'scene:orren.keys': 'refuge',
+};
+
+/** Display names for the Archive's replay list. */
+export const SCENE_TITLES: Record<string, string> = {
+  'scene:lyra': N('A Stranger in the Grove'),
+  'scene:watcher.gap': N('Beyond the Gap'),
+  'scene:ruins': N('Seven Ways to Fall'),
+  'scene:knight': N('Hold the Line'),
+  'scene:watcher.bridge': N('Where the Girl Stood'),
+  'scene:archive': N('The Archivist'),
+  'scene:end': N('The Forgotten Futures'),
+  'scene:rain': N('The Memory of Rain'),
+  'scene:watcher.returns': N('The Watcher Returns'),
+  'scene:regret': N('Orren’s Regret'),
+  'scene:archive.warning': N('The Archivist’s Warning'),
+  'scene:ninth': N('The Ninth Echo'),
+  'scene:remembered': N('A World Remembered'),
+  'scene:vista': N('The View from the Broken Bridge'),
+  'scene:mushrooms': N('The Dancing Mushrooms'),
+  'scene:melody': N('The Heart Sings'),
+};
+
 // ------------------------------------------------------------------ Echo Memories
 
 export interface MemoryDef {
@@ -386,8 +787,12 @@ export interface MemoryDef {
   title: string;
   /** Shown in the Journal once recovered. */
   note: string;
-  /** Only present once this holds (e.g. after a boss). */
-  after?: { boss?: string; encounter?: string };
+  /** Only present once this holds (e.g. after a boss, or a Phase 7 flag). */
+  after?: { boss?: string; encounter?: string; flag?: string };
+  /** Played by a secret (a lantern, a drawer...), never shown as a crystal. */
+  noCrystal?: boolean;
+  /** Phase 7 memory found through a secret (the Journal marks it). */
+  secret?: boolean;
   /** Plays by itself the first time its condition is met (boss memories). */
   auto?: boolean;
   steps: Step[];
@@ -504,6 +909,168 @@ export const MEMORIES: MemoryDef[] = [
       { k: 'remove', id: 'o', s: 0.8 },
       { k: 'remove', id: 'v', s: 0.8 },
     ],
+  },  // ---------------------------------------------------------- Phase 7: memories found through secrets
+  {
+    id: 'mem:grove.waiting',
+    area: 'grove',
+    at: [13, 29],
+    title: N('The Boy in the Tree'),
+    note: N('A boy hid inside the great tree and waited for his mother to come home from the bridge watch.'),
+    noCrystal: true,
+    secret: true,
+    steps: [
+      ghost('bram', 'bram', 12.2, 29.6),
+      { k: 'stage', cmd: 'shaft', x: 13, y: 29, v: 1 },
+      { k: 'say', line: line('voice', N('Mum said the bridge watch ends at the ninth bell.'), 'neutral', N('A boy')), s: 2.6 },
+      { k: 'say', line: line('voice', N('It’s long past nine.'), 'neutral', N('A boy')), s: 2 },
+      { k: 'move', id: 'bram', x: 13.6, y: 29.3, s: 1, wait: true },
+      { k: 'fx', t: 'upgrade', x: 14, y: 29 },
+      { k: 'say', line: line('voice', N('I’ll leave it here. So you can find the way.'), 'neutral', N('A boy')), s: 2.8 },
+      { k: 'remove', id: 'bram', s: 1.2 },
+      { k: 'stage', cmd: 'shaft', v: 0 },
+    ],
+  },
+  {
+    id: 'mem:grove.camp',
+    area: 'grove',
+    at: [60, 19],
+    title: N('The Explorer'),
+    note: N('An explorer kept watch at her camp. A hooded figure crossed the light and waved a moment before she did.'),
+    secret: true,
+    steps: [
+      ghost('ex', 'villager', 59, 20),
+      { k: 'say', line: line('voice', N('Day nine. It’s at the edge of the light again.'), 'neutral', N('An explorer')), s: 2.6 },
+      ghost('w', 'watcher', 63, 18.5),
+      { k: 'wait', s: 0.8 },
+      { k: 'pose', id: 'w', frame: 1 },
+      { k: 'sfx', id: 'rift' },
+      { k: 'wait', s: 0.6 },
+      { k: 'emote', id: 'ex', icon: '!' },
+      { k: 'say', line: line('voice', N('I raised my hand to wave. It had already waved.'), 'neutral', N('An explorer')), s: 2.8 },
+      { k: 'remove', id: 'w', s: 0.6 },
+      { k: 'remove', id: 'ex', s: 1 },
+    ],
+  },
+  {
+    id: 'mem:crossing.dinner',
+    area: 'crossing',
+    at: [45.5, 45],
+    title: N('The Last Dinner'),
+    note: N('A family at dinner. A boy laughed, a cup was set down, the light came in. Then the evening stopped.'),
+    noCrystal: true,
+    secret: true,
+    steps: [
+      { k: 'stage', cmd: 'shaft', x: 45.5, y: 44, v: 1 },
+      ghost('m', 'scribe', 44.6, 45.1),
+      ghost('f', 'smith', 46.6, 45.2, true),
+      ghost('k', 'kid', 45.6, 44.5),
+      { k: 'zoom', to: 1.15, s: 2.4 },
+      { k: 'wait', s: 0.8 },
+      { k: 'sfx', id: 'laugh' },
+      { k: 'emote', id: 'k', icon: '♪' },
+      { k: 'wait', s: 1 },
+      { k: 'move', id: 'f', x: 46.2, y: 45.1, s: 0.6, wait: true },
+      { k: 'stage', cmd: 'cupDown' },
+      { k: 'sfx', id: 'cup' },
+      { k: 'wait', s: 1.6 },
+      { k: 'sfx', id: 'freeze' },
+      { k: 'stage', cmd: 'flash', v: 0xc8b4ff },
+      { k: 'shake', a: 2, s: 0.3 },
+      { k: 'wait', s: 1 },
+      { k: 'remove', id: 'm', s: 0.25 },
+      { k: 'remove', id: 'f', s: 0.25 },
+      { k: 'remove', id: 'k', s: 0.25 },
+      { k: 'zoom', to: 1, s: 1.2 },
+      { k: 'wait', s: 1.4 },
+      { k: 'stage', cmd: 'shaft', v: 0 },
+    ],
+  },
+  {
+    id: 'mem:crossing.clock',
+    area: 'crossing',
+    at: [11.5, 45],
+    title: N('The Ninth Hour'),
+    note: N('Two keepers set every clock in the Crossing for the hour the Chorus would sing. They counted eight voices.'),
+    secret: true,
+    steps: [
+      ghost('k1', 'keeper', 10.6, 45),
+      ghost('k2', 'keeper', 12.6, 45, true),
+      { k: 'say', line: line('voice', N('Set every clock by this one. When both hands reach nine, the Chorus sings.'), 'neutral', N('A keeper')), s: 3.2 },
+      { k: 'say', line: line('voice', N('Eight voices. Why the ninth hour?'), 'neutral', N('Another keeper')), s: 2.4 },
+      { k: 'say', line: line('voice', N('For the voice we agreed not to have.'), 'neutral', N('A keeper')), s: 2.8 },
+      { k: 'remove', id: 'k1', s: 0.8 },
+      { k: 'remove', id: 'k2', s: 0.8 },
+    ],
+  },
+  {
+    id: 'mem:crossing.captain',
+    area: 'crossing',
+    at: [26, 17],
+    title: N('Before the Watch'),
+    note: N('Captain Sera Hale left her armour here before her last watch, and asked someone to tell her son she would be late.'),
+    noCrystal: true,
+    secret: true,
+    steps: [
+      ghost('hale', 'knight', 25.2, 17.4),
+      { k: 'say', line: line('knight', N('Tell Bram I’ll be home after the ninth bell.'), 'neutral', N('The Captain')), s: 2.8 },
+      { k: 'move', id: 'hale', x: 25.8, y: 17.2, s: 0.8, wait: true },
+      { k: 'say', line: line('knight', N('And tell him to keep the lamp in the window.'), 'neutral', N('The Captain')), s: 2.8 },
+      { k: 'move', id: 'hale', x: 24, y: 19.5, s: 1.6 },
+      { k: 'remove', id: 'hale', s: 1.4 },
+    ],
+  },
+  {
+    id: 'mem:refuge.singer',
+    area: 'refuge',
+    at: [6, 5],
+    title: N('The Ninth Line'),
+    note: N('A Chorus singer lived in the empty house. She wrote a ninth line on the score, and they struck it out.'),
+    after: { flag: 'house.full' },
+    secret: true,
+    steps: [
+      ghost('s', 'keeper', 5.4, 5.2),
+      { k: 'stage', cmd: 'notes', v: 1 },
+      { k: 'wait', s: 1.4 },
+      { k: 'say', line: line('voice', N('Eight lines on the score, one for each echo. I wrote a ninth, in pencil.'), 'neutral', N('A singer')), s: 3.2 },
+      { k: 'say', line: line('voice', N('A ninth would let the world keep both futures. That is why they struck it out.'), 'neutral', N('A singer')), s: 3.6 },
+      { k: 'remove', id: 's', s: 1 },
+    ],
+  },
+  {
+    id: 'mem:refuge.council',
+    area: 'refuge',
+    at: [33, 10],
+    title: N('The Grand Council'),
+    note: N('A very serious council of keepers. Pip was there, twelve years before Pip was born.'),
+    secret: true,
+    steps: [
+      ghost('k1', 'keeper', 31.6, 9.6),
+      ghost('k2', 'keeper', 34.4, 9.6, true),
+      ghost('k3', 'keeper', 33, 8.8),
+      { k: 'say', line: line('voice', N('The council is in session. One matter only: the future of Velmara.'), 'neutral', N('A keeper')), s: 3 },
+      ghost('pip', 'kid', 33, 10.2),
+      { k: 'wait', s: 0.4 },
+      { k: 'emote', id: 'hero', icon: '?' },
+      { k: 'say', line: line('pip', N('Is there cake?'), 'neutral', N('A very small keeper')), s: 1.8 },
+      { k: 'say', line: line('voice', N('…Who let the child in?'), 'neutral', N('A keeper')), s: 2 },
+      { k: 'say', line: line('pip', N('I’m in all of them. Don’t tell.'), 'neutral', N('A very small keeper')), s: 2.2 },
+      { k: 'sfx', id: 'pop' },
+      { k: 'fx', t: 'spawn', x: 33, y: 10 },
+      { k: 'remove', id: 'pip', s: 0.1 },
+      { k: 'remove', id: 'k1', s: 0.5 },
+      { k: 'remove', id: 'k2', s: 0.5 },
+      { k: 'remove', id: 'k3', s: 0.5 },
+    ],
+  },
+  {
+    id: 'mem:refuge.regret',
+    area: 'refuge',
+    at: [6, 12],
+    title: N('Orren’s Regret'),
+    note: N('A younger Orren worked through the night on a great ring. A crystal broke. He tried to stop it.'),
+    noCrystal: true,
+    secret: true,
+    steps: [],
   },
 ];
 

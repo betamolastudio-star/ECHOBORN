@@ -170,14 +170,14 @@ if (want('watcher')) {
   const save = baseSave({ world: { flags: ['span.held'] } });
   const { ctx, page } = await open('area=crossing&at=52,37', save);
   await page.waitForTimeout(1200);
-  await hold(page, 'KeyS', 1100);
+  await hold(page, 'KeyS', 3200); // off the held span onto the viewpoint
   const started = await waitCine(page, 15000);
   await page.waitForTimeout(3500);
   await page.screenshot({ path: `${out}/watcher-returns.png` });
   await page.keyboard.press('Escape');
   const done = await settle(page, 20000);
   const s = await state(page);
-  check('C3 watcher returns: starts on the viewpoint, skip restores camera, zoom and input', started && done && s.seen.includes('scene:watcher.returns') && s.zoom === 1 && s.camFree && s.input, { zoom: s.zoom, camFree: s.camFree });
+  check('C3 watcher returns: starts on the viewpoint, skip restores camera, zoom and input', started && done && s.seen.includes('scene:watcher.returns') && s.zoom === 1 && s.camFree && s.input, { started, done, py: s.py / 16, zoom: s.zoom, camFree: s.camFree });
   await ctx.close();
 }
 
@@ -190,7 +190,7 @@ if (want('ninth')) {
   const opened = await page.evaluate(() => window.__echoborn.save.world.flags.includes('open:refuge.seal'));
   await hold(page, 'KeyD', 2600); // through the open seal, along the passage
   const walked = await state(page);
-  await at(page, 54.5, 7.6);
+  await at(page, 54.5, 6.6); // within reach of the ancient Resonator
   await page.waitForTimeout(400);
   await page.keyboard.press('KeyE');
   const c6 = await waitCine(page, 10000);
@@ -207,7 +207,7 @@ if (want('ninth')) {
   await ready(page);
   await page.waitForTimeout(2500);
   const again = await state(page);
-  check('ninth: seal opens with three clues, walk in, the vision, chord + scarf + secret, no replay on reload', sealScene && opened && walked.px > 47 * 16 && c6 && done && s.world.secrets.includes('myst:ninth') && s.unlocks.includes('scarf_ninth') && chord && !again.cine && again.world.secrets.includes('myst:ninth'), { opened, walkedX: walked.px / 16, chord, secrets: s.world.secrets, unlocks: s.unlocks });
+  check('ninth: seal opens with three clues, walk in, the vision, chord + scarf + secret, no replay on reload', sealScene && opened && walked.px > 47 * 16 && c6 && done && s.world.secrets.includes('myst:ninth') && s.unlocks.includes('scarf_ninth') && chord && !again.cine && again.world.secrets.includes('myst:ninth'), { sealScene, opened, walkedX: walked.px / 16, c6, done, chord, secrets: s.world.secrets, unlocks: s.unlocks });
   await ctx.close();
 }
 
@@ -270,6 +270,8 @@ if (want('regret')) {
   const save = baseSave({ keys: ['hunt', 'lost', 'surge'], story: { seen: ['scene:prologue', 'scene:wake', 'scene:orren', 'scene:lyra.refuge', 'scene:orren.keys'] } });
   const { ctx, page } = await open('area=refuge&at=6,14', save);
   await page.waitForTimeout(1500);
+  await at(page, 5.6, 13); // in front of the desk
+  await page.waitForTimeout(400);
   await page.keyboard.press('KeyE');
   const started = await waitCine(page, 10000);
   await page.waitForTimeout(5500);
@@ -281,7 +283,7 @@ if (want('regret')) {
   const done = await settle(page);
   const relic = await page.evaluate(() => window.__echoborn.world.props.some((p) => p.relic === 'relic:blueprint'));
   const s = await state(page);
-  check('C4 orren regret: drawer opens after the truth, memory then Orren speaks, blueprint appears', started && done && relic && s.world.secrets.includes('sec:refuge.drawer') && s.memories.includes('mem:refuge.regret'), { relic });
+  check('C4 orren regret: drawer opens after the truth, memory then Orren speaks, blueprint appears', started && done && relic && s.world.secrets.includes('sec:refuge.drawer') && s.memories.includes('mem:refuge.regret'), { started, done, relic, music: await page.evaluate(() => window.__echoborn.scene.s.audio.track) });
   await ctx.close();
 }
 

@@ -78,8 +78,55 @@ export class SecretEngine {
     this.save = save;
     this.world = world;
     this.area = area;
+    this.reconcile();
     syncSecrets(area, world, save);
     this.refreshSeal();
+    this.initStates();
+  }
+
+  /**
+   * A memory is recorded when it starts (so skipping never loses it). If the page closed
+   * before its follow-up ran, the follow-up is applied here, quietly: no secret is ever lost.
+   */
+  private reconcile(): void {
+    const s = this.save;
+    const m = (id: string) => s.story.memories.includes(id);
+    const quiet = (id: string) => {
+      if (findSecret(s, id)) {
+        const n = SECRET_SHARDS[id];
+        if (n) claim(s, `secret:${id}`, n);
+      }
+    };
+    if (m('mem:grove.camp')) quiet('sec:grove.camp');
+    if (m('mem:crossing.dinner')) quiet('sec:crossing.dinner');
+    if (m('mem:crossing.captain')) quiet('sec:crossing.armor');
+    if (m('mem:refuge.council')) quiet('egg:council');
+    if (m('mem:refuge.singer')) {
+      setFlag(s, 'clue.singer');
+      quiet('sec:refuge.house');
+    }
+    if (houseCount(s) >= HOUSE_ITEMS.length) setFlag(s, 'house.full');
+    const sink: SecretAction[] = [];
+    this.chains(sink);
+  }
+
+  /** Puzzles solved in an earlier visit look solved (statue open, lamps and fires lit...). */
+  private initStates(): void {
+    const s = this.save;
+    const curio = (id: string, state: string) => {
+      const c = this.curio(id);
+      if (c) c.state = state;
+    };
+    if (hasFlag(s, 'orbit.open')) {
+      curio('orbit.statue', 'open');
+      for (const t of this.targets('lamp.')) t.lit = true;
+    }
+    if (hasFlag(s, 'drawer.open')) curio('orren.desk', 'open');
+    if (s.rewardsClaimed.includes('secret:grove.cache')) curio('grove.cache', 'open');
+    if (hasFlag(s, 'open:crossing.bell')) for (const t of this.targets('brazier.')) t.lit = true;
+    if (hasFlag(s, 'open:grove.slab')) for (const id of STONE_ORDER) curio(id, 'lit');
+    if (hasSecret(s, 'egg:mushrooms')) for (const t of this.targets('mush.')) t.lit = true;
+    if (s.story.memories.includes('mem:crossing.bridge')) curio('ref.painting', 'fig');
   }
 
   // ------------------------------------------------------------------ helpers
@@ -215,8 +262,13 @@ export class SecretEngine {
           const t = this.targets('grove.lantern')[0];
           if (t) t.lit = true;
           setFlag(s, 'lit:grove.lantern');
-          out.push({ a: 'sfx', id: 'lantern' }, { a: 'refresh' }, { a: 'memory', id: 'mem:grove.waiting' });
+          out.push({ a: 'sfx', id: 'lantern' }, { a: 'refresh' });
         }
+        // the memory plays until it has played once (a fight or a reload can delay it)
+        if (!s.story.memories.includes('mem:grove.waiting')) out.push({ a: 'memory', id: 'mem:grove.waiting' });
+        break;
+      case 'tree.inside':
+        if (hasFlag(s, 'tree.lit') && !s.story.memories.includes('mem:grove.waiting')) out.push({ a: 'memory', id: 'mem:grove.waiting' });
         break;
       case 'glade.enter':
         if (!hasFlag(s, 'wisp.glade')) hint(N('The flowers here are shut tight, as if waiting for someone to bring a light.'), 4000);
@@ -404,13 +456,14 @@ export class SecretEngine {
         break;
       }
       case 'orren.desk':
-        if (hasFlag(s, 'drawer.open')) hint(N('The drawer is open. Inside, sawdust and the shape of a missing roll of paper.'));
-        else if (!s.story.seen.includes('scene:orren.keys')) hint(N('Orren’s desk. One drawer is locked, and his mark is on the lock.'));
+        if (!s.story.seen.includes('scene:orren.keys')) hint(N('Orren’s desk. One drawer is locked, and his mark is on the lock.'));
+        else if (s.story.memories.includes('mem:refuge.regret')) hint(N('The drawer is open. Inside, sawdust and the shape of a missing roll of paper.'));
         else {
-          setFlag(s, 'drawer.open');
+          // opened (or opened before, but its memory never played): the memory plays now
+          if (setFlag(s, 'drawer.open')) out.push({ a: 'sfx', id: 'drawer' });
           const c = this.curio('orren.desk');
           if (c) c.state = 'open';
-          out.push({ a: 'sfx', id: 'drawer' }, { a: 'scene', id: 'scene:regret' });
+          out.push({ a: 'scene', id: 'scene:regret' });
           this.find('sec:refuge.drawer', out);
         }
         break;
@@ -603,6 +656,10 @@ export class SecretEngine {
   onMemory(id: string): SecretAction[] {
     const out: SecretAction[] = [];
     if (id === 'mem:grove.waiting') setFlag(this.save, 'tree.memory');
+    if (id === 'mem:crossing.bridge') {
+      const c = this.curio('ref.painting');
+      if (c) c.state = 'fig';
+    }
     if (id === 'mem:grove.camp') this.find('sec:grove.camp', out);
     if (id === 'mem:crossing.dinner') this.find('sec:crossing.dinner', out);
     if (id === 'mem:crossing.captain') this.find('sec:crossing.armor', out);
@@ -626,6 +683,7 @@ export class SecretEngine {
       if (grantCosmetic(this.save, 'scarf_ninth')) out.push({ a: 'cosmetic', id: 'scarf_ninth' });
     }
     if (id === 'scene:reflection') this.find('egg:reflection', out);
+    if (id === 'scene:seal' || id === 'scene:regret' || id === 'scene:ninth') out.push({ a: 'refresh' });
     this.chains(out);
     this.sync();
     return out;

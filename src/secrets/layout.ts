@@ -139,7 +139,9 @@ function groveProps(_save: SaveData): PropSpec[] {
     // the Hollow Tree
     { k: 'curio', id: 'grove.diary', at: [11.4, 30], frame: 'diary', prompt: N('Read') },
     { k: 'target', id: 'grove.lantern', at: [14.4, 29.6], accepts: ['fire'], frame: 'lanternOld', hw: 3, hh: 3 },
-    { k: 'relic', id: 'relic:toy.lantern', at: [13.4, 29.2], when: and(flag('tree.memory'), relicFree('relic:toy.lantern')) },
+    { k: 'relic', id: 'relic:toy.lantern', at: [13.4, 29.2], when: and(mem('mem:grove.waiting'), relicFree('relic:toy.lantern')) },
+    // walking back into a lit tree whose memory never played (a fight, a reload) plays it
+    { k: 'wire', id: 'tree.inside', at: [13, 29.6], size: [2.4, 1.2], repeat: true },
     // the Wisp Glade
     { k: 'wire', id: 'glade.enter', at: [7, 6], size: [3.5, 2.5], repeat: true },
     { k: 'relic', id: 'relic:glass.bell', at: [7, 5], when: and(flag('wisp.glade'), relicFree('relic:glass.bell')) },
@@ -216,7 +218,7 @@ function crossingProps(): PropSpec[] {
     { k: 'curio', id: 'bell.tools', at: [62, 6], frame: 'tools', solid: true, hw: 5, hh: 4, prompt: N('Search') },
     // the Broken Bridge
     { k: 'curio', id: 'bridge.tablet', at: [50, 33], frame: 'tablet', solid: true, hw: 5, hh: 3, prompt: N('Read') },
-    { k: 'wire', id: 'zone.viewpoint', at: [55, 40.5], size: [3, 2] },
+    { k: 'wire', id: 'zone.viewpoint', at: [55, 40.5], size: [3.8, 2.2] },
     { k: 'curio', id: 'vista.stone', at: [56.5, 41.4], frame: 'spyglass', solid: true, hw: 5, hh: 3, prompt: N('Look out') },
     // the Impossible Reflection
     { k: 'curio', id: 'garden.mirror', at: [4, 29], frame: 'mirror', solid: true, hw: 6, hh: 3 },
@@ -239,7 +241,7 @@ function refugeProps(): PropSpec[] {
     { k: 'relic', id: 'relic:unsent.letter', at: [7.4, 5.2], when: (s) => houseCount(s) >= HOUSE_LETTER_AT && !hasRelic(s, 'relic:unsent.letter') },
     // Orren's Locked Drawer
     { k: 'curio', id: 'orren.desk', at: [5.6, 12], frame: 'desk', solid: true, hw: 9, hh: 4 },
-    { k: 'relic', id: 'relic:blueprint', at: [5.6, 13.2], when: and(flag('drawer.open'), (s) => s.story.seen.includes('scene:regret'), relicFree('relic:blueprint')) },
+    { k: 'relic', id: 'relic:blueprint', at: [5.6, 13.2], when: and(flag('drawer.open'), mem('mem:refuge.regret'), relicFree('relic:blueprint')) },
     // the Islet
     { k: 'relic', id: 'relic:figurine', at: [42, 32], when: relicFree('relic:figurine') },
     // the Secret Melody: the silent organ and its score

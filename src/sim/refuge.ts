@@ -121,6 +121,8 @@ export class Villager extends Prop {
     this.solid = true;
     if (!free || Math.hypot(p.x - nx, p.y - ny) < 12) {
       this.wait = 1;
+      // a villager on a routine keeps heading for the same stop once the way is clear
+      if (this.route) return;
       this.tx = this.x;
       this.ty = this.y;
       return;

@@ -122,6 +122,11 @@ export class GameScene extends Phaser.Scene {
   /** Secret scenes waiting for a fight to end (a story scene never interrupts combat). */
   private pendingScenes: { kind: 'memory' | 'scene'; id: string }[] = [];
   private snoreT = 0;
+  /** The secret scene playing now (a second request for it is ignored). */
+  private secretPlaying: string | null = null;
+  /** Relic, secret and mystery notices, one after another (they share one toast). */
+  private toasts: (() => void)[] = [];
+  private toastBusy = false;
 
   constructor() {
     super('game');
@@ -147,6 +152,9 @@ export class GameScene extends Phaser.Scene {
     this.secrets = null;
     this.pendingScenes = [];
     this.snoreT = 0;
+    this.secretPlaying = null;
+    this.toasts = [];
+    this.toastBusy = false;
   }
 
   create(data: SceneData = {}): void {
@@ -665,14 +673,14 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'relic':
           dirty = true;
-          relicToast(ui, save, a.id);
+          this.toast(() => relicToast(ui, save, a.id));
           audio.play('upgrade');
           tele.mark('firstRelic');
           break;
         case 'found': {
           dirty = true;
           const def = secretById(a.id);
-          this.time.delayedCall(acts.some((x) => x.a === 'relic') ? 4300 : 0, () => foundToast(ui, save, a.id));
+          this.toast(() => foundToast(ui, save, a.id));
           tele.mark('firstSecret');
           if (def?.cat === 'egg') tele.mark('firstEgg');
           if (a.id === 'myst:ninth') tele.mark('ninthEcho');
@@ -680,7 +688,7 @@ export class GameScene extends Phaser.Scene {
         }
         case 'chain':
           dirty = true;
-          this.time.delayedCall(4500, () => chainToast(ui, a.id));
+          this.toast(() => chainToast(ui, a.id));
           break;
         case 'clue':
           ui.hint(L('A clue to the Ninth Echo ({n}/3).', { n: a.n }), 4500);
@@ -711,8 +719,26 @@ export class GameScene extends Phaser.Scene {
     if (dirty || acts.length) this.persist(true);
   }
 
+  /** Shows notices one after another, about four seconds each. */
+  private toast(show: () => void): void {
+    this.toasts.push(show);
+    if (!this.toastBusy) this.nextToast();
+  }
+
+  private nextToast(): void {
+    const show = this.toasts.shift();
+    if (!show) {
+      this.toastBusy = false;
+      return;
+    }
+    this.toastBusy = true;
+    show();
+    this.time.delayedCall(4400, () => this.nextToast());
+  }
+
   /** A memory or scene started by a secret: right away, or as soon as the fight is over. */
   private queueSecret(kind: 'memory' | 'scene', id: string): void {
+    if (this.secretPlaying === id) return;
     if (this.fighting() || this.director.busy) {
       if (!this.pendingScenes.some((p) => p.id === id)) this.pendingScenes.push({ kind, id });
       return;
@@ -721,18 +747,27 @@ export class GameScene extends Phaser.Scene {
   }
 
   private async playSecret(kind: 'memory' | 'scene', id: string): Promise<void> {
-    if (kind === 'memory') {
-      const m = memoryById(id);
-      if (!m) return;
-      const fresh = !this.s.save.story.memories.includes(id);
-      await this.director.playMemory(m);
-      this.memoryDone(id, fresh);
-      return;
+    if (this.secretPlaying === id) return;
+    this.secretPlaying = id;
+    try {
+      if (kind === 'memory') {
+        const m = memoryById(id);
+        if (!m) return;
+        const fresh = !this.s.save.story.memories.includes(id);
+        await this.director.playMemory(m);
+        this.memoryDone(id, fresh);
+        return;
+      }
+      const sc = SCENES[id];
+      if (!sc) return;
+      await this.director.play(sc);
+      if (this.secrets) this.runSecretActions(this.secrets.onScene(id));
+    } finally {
+      this.secretPlaying = null;
+      // scenes may silence the music or switch to the theme: the place's own music comes back
+      // (after the rain, the rain's fade brings it back itself)
+      if (!this.leaving && !this.view.secrets.raining) this.s.audio.playTrack(this.area.music);
     }
-    const sc = SCENES[id];
-    if (!sc) return;
-    await this.director.play(sc);
-    if (this.secrets) this.runSecretActions(this.secrets.onScene(id));
   }
 
   /** Small world events with a voice: Pip and Oda notice things. */

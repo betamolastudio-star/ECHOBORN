@@ -303,6 +303,8 @@ export interface Anchorable {
   hh: number;
   removed: boolean;
   onAnchor(world: World, seconds: number): void;
+  /** Optional: false lets the chain fly on (a secret prop that only reacts to other echoes). */
+  acceptsAnchor?(): boolean;
 }
 
 export const isAnchorable = (p: unknown): p is Anchorable => typeof (p as Anchorable).onAnchor === 'function';
@@ -348,7 +350,7 @@ export class AnchorBolt extends Effect {
         return this.bite({ x: e.x, y: e.y, target: e, prop: null });
       }
       for (const p of world.props) {
-        if (p.removed || !isAnchorable(p)) continue;
+        if (p.removed || !isAnchorable(p) || (p.acceptsAnchor && !p.acceptsAnchor())) continue;
         if (Math.abs(p.x - this.x) <= p.hw + 3 && Math.abs(p.y - this.y) <= p.hh + 3) return this.bite({ x: p.x, y: p.y, target: null, prop: p });
       }
       if (world.map.flagsAtPx(this.x, this.y) & F_SHOT || this.traveled >= this.range) {

@@ -357,6 +357,8 @@ export class WorldRenderer {
     w.fx.length = 0;
   }
 
+  private lastTick = -1;
+
   private syncPlayer(p: Player, a: number): void {
     const x = lerp(p.px, p.x, a);
     const y = lerp(p.py, p.y, a);
@@ -365,8 +367,11 @@ export class WorldRenderer {
     v.shadow.setPosition(Math.round(x), Math.round(y) + 1);
     const celebrating = this.victoryT > 0 && p.pose === 'idle';
     v.sprite.setFrame(celebrating ? 'down_victory0' : heroFrame(p.facing, p.pose, p.poseT, p.comboStep));
-    // flashing while invulnerable after a hit (not during dodges)
-    const blink = p.iframes > 0 && p.state !== 'dodge' && p.state !== 'dead' && Math.floor(p.iframes * 20) % 2 === 0;
+    // flashing while invulnerable after a hit (not during dodges, and never frozen mid-blink
+    // while the simulation waits for a story scene or a menu)
+    const ticking = this.world.tick !== this.lastTick;
+    this.lastTick = this.world.tick;
+    const blink = ticking && p.iframes > 0 && p.state !== 'dodge' && p.state !== 'dead' && Math.floor(p.iframes * 20) % 2 === 0;
     v.sprite.setAlpha(blink ? 0.35 : 1);
     if (p.flash > 0) v.sprite.setTintFill(0xffffff);
     else if (p.state === 'dodge') v.sprite.setTint(0xbff6ee);

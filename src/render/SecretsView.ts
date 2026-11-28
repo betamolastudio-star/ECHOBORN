@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { TILE } from '../config/balance.ts';
 import { hash2, lerp } from '../core/math.ts';
-import { paintGround } from '../art/world.ts';
+import { paintGround, paintRowStrip, STRIP_OVER } from '../art/world.ts';
 import type { DecorSpec } from '../secrets/layout.ts';
 import { ECHOES } from '../sim/echo/data.ts';
 import type { EchoId } from '../sim/echo/types.ts';
@@ -235,6 +235,14 @@ export class SecretsView {
 
   /** Per-frame update of a Phase 7 prop view. True if handled. */
   updateView(p: Prop, v: Phaser.GameObjects.Image[]): boolean {
+    if (!this.isOurs(p)) return false;
+    // culling: views far from the camera are hidden and not animated
+    const cam = this.k.scene.cameras.main.worldView;
+    if (p.x + p.hw < cam.x - 64 || p.x - p.hw > cam.right + 64 || p.y + p.hh < cam.y - 96 || p.y - p.hh > cam.bottom + 96) {
+      for (const o of v) if (o.visible) o.setVisible(false);
+      return true;
+    }
+    for (const o of v) if (!o.visible) o.setVisible(true);
     const t = this.k.time();
     if (p instanceof Curio) {
       if (v[0]) {
@@ -343,6 +351,10 @@ export class SecretsView {
   }
 
   private sneezed = false;
+
+  private isOurs(p: Prop): boolean {
+    return p instanceof Curio || p instanceof RelicProp || p instanceof EchoTarget || p instanceof SecretWall || p instanceof Wisp || p instanceof ReflectBridge || p instanceof GhostSpan || p instanceof Sleeper;
+  }
 
   private sneeze(p: Sleeper): void {
     this.k.sfx('sneeze', p.x, p.y);
@@ -670,7 +682,7 @@ export class SecretsView {
     for (const o of this.orbiters) o.destroy();
     this.orbiters = [];
     if (!on) return;
-    for (const id of this.owned()) this.orbiters.push(this.k.scene.add.image(0, 0, 'props', `orb_${id}`).setDepth(D_TOP - 1).setAlpha(0));
+    for (const id of this.owned()) this.orbiters.push(this.k.scene.add.image(0, 0, 'props', `orb_${id}`).setDepth(D_TOP - 1).setAlpha(0).setScale(0.7));
   }
 
   private updateOrbiters(): void {
@@ -679,7 +691,8 @@ export class SecretsView {
     const t = this.k.time();
     this.orbiters.forEach((o, i) => {
       const a = t * 1.3 + (i / this.orbiters.length) * Math.PI * 2;
-      o.setPosition(p.x + Math.cos(a) * 26, p.y - 14 + Math.sin(a) * 12).setDepth(Math.sin(a) > 0 ? p.y + 10 : p.y - 10).setAlpha(Math.min(1, o.alpha + 0.03));
+      // a wide, slow ring: the hero stays visible in the middle of her echoes
+      o.setPosition(p.x + Math.cos(a) * 38, p.y - 12 + Math.sin(a) * 15).setDepth(Math.sin(a) > 0 ? p.y + 10 : p.y - 10).setAlpha(Math.min(1, o.alpha + 0.03));
     });
   }
 
@@ -689,10 +702,10 @@ export class SecretsView {
     this.vista = null;
     if (!info) return;
     const s = this.k.scene;
-    const key = `vista_${info.area}_${info.at.join('_')}_${info.sprites.length}`;
+    const key = `vista_${info.area}_${info.at.join('_')}_${info.sprites.map((p) => `${p.frame}${p.glow ?? ''}`).join('-')}`;
     if (!s.textures.exists(key)) s.textures.addCanvas(key, bakeVista(s, info));
     const cam = s.cameras.main;
-    const c = s.add.container(cam.width * 0.5, cam.height * 0.42).setScrollFactor(0).setDepth(D_TOP + 30).setAlpha(0);
+    const c = s.add.container(cam.width * 0.5, cam.height * 0.46).setScrollFactor(0).setDepth(D_TOP + 30).setAlpha(0);
     const img = s.add.image(0, 0, key);
     c.add(img);
     this.vista = c;
@@ -772,7 +785,8 @@ function bakeVista(scene: Phaser.Scene, info: VistaInfo): HTMLCanvasElement {
   const y0 = Math.max(0, Math.round(info.at[1] - H / 2));
   const crop = rows.slice(y0, y0 + H).map((r) => r.slice(x0, x0 + W));
   // props and spawns are painted as their ground; the crop is a tiny map of its own
-  const ground = paintGround(new TileMap(crop));
+  const cropMap = new TileMap(crop);
+  const ground = paintGround(cropMap);
   const size = 150;
   const c = document.createElement('canvas');
   c.width = size + 8;
@@ -787,6 +801,11 @@ function bakeVista(scene: Phaser.Scene, info: VistaInfo): HTMLCanvasElement {
   const ox = c.width / 2 - (ground.width * scale) / 2;
   const oy = c.height / 2 - (ground.height * scale) / 2;
   g.drawImage(ground, ox, oy, ground.width * scale, ground.height * scale);
+  // the forest canopy and rocks of each row, so the place looks like the place
+  for (let ty = 0; ty < cropMap.h; ty++) {
+    const strip = paintRowStrip(cropMap, ty);
+    if (strip) g.drawImage(strip, ox, oy + (ty * TILE - STRIP_OVER) * scale, strip.width * scale, strip.height * scale);
+  }
   for (const sp of info.sprites) {
     const tex = scene.textures.get(sp.tex ?? 'secrets');
     const fr = tex.get(sp.frame);

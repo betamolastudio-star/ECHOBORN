@@ -6,7 +6,6 @@
 import type Phaser from 'phaser';
 import type { Audio, MusicTrack } from '../audio/Audio.ts';
 import type { SaveData } from '../game/save.ts';
-import { L } from '../i18n/index.ts';
 import { N } from '../i18n/mark.ts';
 import type { WorldRenderer } from '../render/WorldRenderer.ts';
 import type { VistaInfo } from '../render/SecretsView.ts';
@@ -95,7 +94,7 @@ export function runStage(ctx: StageCtx, st: Extract<Step, { k: 'stage' }>, skipp
       return;
     case 'vista':
       if (skipped) return;
-      sv.showVista(vistaInfo(st.v ?? 0, ctx.save), (title, sub) => void ctx.story.title(L(title), L(sub), 2.4));
+      sv.showVista(vistaInfo(st.v ?? 0, ctx.save), (title, sub) => void ctx.story.subtitle({ who: 'voice', text: sub, name: title }, 2.6));
       return;
     case 'vistaOff':
       sv.showVista(null, () => {});

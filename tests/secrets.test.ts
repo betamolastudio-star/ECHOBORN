@@ -330,3 +330,69 @@ test('decor is deterministic and only depends on the save', () => {
   a.world.flags.push('tree.lit');
   assert.notDeepEqual(decorFor('grove', a), decorFor('grove', b));
 });
+
+// ------------------------------------------------------------------ review regressions (Phase 7 code review)
+
+test('a lit lantern whose memory never played plays it again (fight, reload): the relic is never lost', () => {
+  const s = save();
+  s.world.flags.push('tree.lit', 'lit:grove.lantern'); // lit, then the page closed before the memory
+  const { world, eng } = build('grove', s);
+  assert.ok(!world.props.some((p) => p instanceof RelicProp && p.relic === 'relic:toy.lantern'));
+  assert.ok(eng.handle({ kind: 'echo', id: 'grove.lantern', tag: 'fire' }).some((a) => a.a === 'memory' && a.id === 'mem:grove.waiting'), 'another Ember replays it');
+  assert.ok(eng.handle({ kind: 'zone', id: 'tree.inside' }).some((a) => a.a === 'memory'), 'walking into the tree replays it');
+  // the memory is recorded when it starts: even cut short, the relic is there on the next visit
+  s.story.memories.push('mem:grove.waiting');
+  const again = build('grove', s);
+  assert.ok(again.world.props.some((p) => p instanceof RelicProp && p.relic === 'relic:toy.lantern'));
+  assert.equal(again.eng.handle({ kind: 'zone', id: 'tree.inside' }).length, 0, 'and it does not play again');
+});
+
+test('Orren’s drawer: opened but its memory never played, the desk plays it again', () => {
+  const s = save();
+  s.story.seen.push('scene:orren.keys');
+  s.world.flags.push('drawer.open');
+  const { eng, world } = build('refuge', s);
+  assert.ok(eng.handle({ kind: 'curio', id: 'orren.desk' }).some((a) => a.a === 'scene' && a.id === 'scene:regret'));
+  assert.equal((world.props.find((p) => p instanceof Curio && p.sid === 'orren.desk') as Curio).state, 'open', 'the drawer looks open');
+  s.story.memories.push('mem:refuge.regret');
+  assert.ok(eng.handle({ kind: 'curio', id: 'orren.desk' }).every((a) => a.a !== 'scene'), 'once remembered, it is only a drawer');
+  const again = build('refuge', s);
+  assert.ok(again.world.props.some((p) => p instanceof RelicProp && p.relic === 'relic:blueprint'));
+});
+
+test('a memory recorded before the page closed still completes its secret on the next load (quietly, once)', () => {
+  const s = save();
+  s.story.memories.push('mem:refuge.singer', 'mem:grove.camp', ...HOUSE_ITEMS.map(([m]) => m));
+  build('refuge', s);
+  assert.ok(s.world.flags.includes('clue.singer'));
+  assert.ok(s.world.flags.includes('house.full'));
+  assert.ok(s.world.secrets.includes('sec:refuge.house'));
+  assert.ok(s.world.secrets.includes('sec:grove.camp'));
+  const shards = s.shards;
+  build('refuge', s);
+  assert.equal(s.shards, shards, 'nothing is paid twice');
+});
+
+test('Anchor chains fly through secret props that do not take an anchor (no wasted cast)', async () => {
+  const { AnchorBolt } = await import('../src/sim/echo/prims.ts');
+  const s = save();
+  const { world } = build('grove', s);
+  const mush = world.props.find((p): p is EchoTarget => p instanceof EchoTarget && p.sid === 'mush.3')!;
+  assert.equal(mush.acceptsAnchor(), false);
+  let bitProp: unknown = 'none';
+  const bolt = new AnchorBolt(mush.x - 30, mush.y, 0, 120, (b) => (bitProp = b.prop));
+  for (let i = 0; i < 30 && !bolt.dead; i++) bolt.update(world);
+  assert.ok(bitProp === null || bitProp === 'none', 'the chain did not stop on the mushroom');
+  const pond = world.props.find((p): p is ReflectBridge => p instanceof ReflectBridge)!;
+  assert.equal(pond.acceptsAnchor(), true, 'the remembering pond still takes it');
+  pond.held = true;
+  assert.equal(pond.acceptsAnchor(), false, 'a held bridge lets chains fly over the water');
+});
+
+test('puzzles solved in an earlier visit look solved after a reload', () => {
+  const s = save({ bosses: ['knight'] }, ['orbit.open', 'open:crossing.bell']);
+  const { world } = build('crossing', s);
+  assert.equal((world.props.find((p) => p instanceof Curio && p.sid === 'orbit.statue') as Curio).state, 'open');
+  assert.ok(world.props.filter((p): p is EchoTarget => p instanceof EchoTarget && p.sid.startsWith('lamp.')).every((t) => t.lit));
+  assert.ok(world.props.filter((p): p is EchoTarget => p instanceof EchoTarget && p.sid.startsWith('brazier.')).every((t) => t.lit));
+});

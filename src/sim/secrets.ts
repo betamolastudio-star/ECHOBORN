@@ -123,6 +123,9 @@ export class EchoTarget extends Prop {
   onAnchor(world: World, _s: number): void {
     this.touch(world, 'anchor');
   }
+  acceptsAnchor(): boolean {
+    return this.accepts.includes('anchor');
+  }
   onRecall(world: World): boolean {
     return this.touch(world, 'recall');
   }
@@ -268,6 +271,10 @@ export class ReflectBridge extends Prop {
   get reflecting(): boolean {
     return this.show > 0.35;
   }
+  /** Once the bridge stays, chains fly over the pond like over any water. */
+  acceptsAnchor(): boolean {
+    return !this.held;
+  }
   onAnchor(world: World, _s: number): void {
     if (this.held) return;
     if (!this.reflecting) {
@@ -312,6 +319,9 @@ export class GhostSpan extends Prop {
   }
   apply(world: World): void {
     for (const [tx, ty] of this.tiles) world.map.setGround(tx, ty, this.state === 'held' ? 'k' : 'v');
+  }
+  acceptsAnchor(): boolean {
+    return this.state !== 'held';
   }
   onRecall(world: World): boolean {
     if (this.state === 'held') return false;

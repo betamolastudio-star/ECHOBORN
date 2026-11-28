@@ -328,6 +328,23 @@ if (want('eggs')) {
   await ctx.close();
 }
 
+// ------------------------------------------------------------------ S12: real area changes on foot (regression: the clean-up of a scene)
+if (want('transition')) {
+  const { ctx, page } = await open('area=grove&at=44,2', baseSave());
+  await page.waitForTimeout(1500);
+  await hold(page, 'KeyW', 6000);
+  const toCrossing = await page.waitForFunction(() => window.__echoborn?.area?.id === 'crossing' && !document.querySelector('.fade.on'), null, { timeout: 60000 }).then(() => true).catch(() => false);
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => window.__echoborn.world.player.respawn(19 * 16 + 8, 2 * 16 + 8, window.__echoborn.world));
+  await page.waitForTimeout(600);
+  await hold(page, 'KeyW', 6000);
+  const toRefuge = await page.waitForFunction(() => window.__echoborn?.area?.id === 'refuge' && !document.querySelector('.fade.on'), null, { timeout: 60000 }).then(() => true).catch(() => false);
+  await page.waitForTimeout(1000);
+  const s = await state(page);
+  check('transition: Grove → Crossing → Refuge on foot, the game keeps running', toCrossing && toRefuge && s.input && !s.cine, { toCrossing, toRefuge, area: s.area });
+  await ctx.close();
+}
+
 // ------------------------------------------------------------------ S11: the Collection in Italian at 800x450
 if (want('collection')) {
   const save = baseSave({ lang: 'it', story: { memories: ['mem:grove.waiting'] }, world: { relics: ['relic:toy.lantern', 'relic:compass'], secrets: ['sec:grove.hollowtree', 'sec:grove.camp', 'egg:mushrooms'], flags: ['clue.symbol'] } });

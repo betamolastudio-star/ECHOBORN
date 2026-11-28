@@ -423,12 +423,20 @@ export class Director {
     story.bars(false);
     if (this.host.camTarget) scene.tweens.killTweensOf(this.host.camTarget);
     this.host.camTarget = null;
-    // Phase 7: zoom, stage effects and bubbles never outlive their scene
-    const cam = scene.cameras.main;
-    scene.tweens.killTweensOf(cam);
-    cam.setZoom(1);
+    // Phase 7: zoom, stage effects and bubbles never outlive their scene. When the game scene is
+    // shutting down (an area change) its camera is already gone: nothing here may throw, or the
+    // next area would never start.
+    const cam = scene.cameras?.main;
+    if (cam) {
+      scene.tweens?.killTweensOf(cam);
+      cam.setZoom(1);
+    }
     for (const b of this.bubbles.splice(0)) b.destroy();
-    this.host.stage?.({ k: 'stage', cmd: 'reset' }, true);
+    try {
+      this.host.stage?.({ k: 'stage', cmd: 'reset' }, true);
+    } catch (err) {
+      console.warn('[echoborn] stage reset skipped', err);
+    }
   }
 
   /** The scene is going away (area change): drop everything. */

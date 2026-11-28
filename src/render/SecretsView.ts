@@ -759,8 +759,22 @@ export class SecretsView {
     this.flashRect = null;
   }
 
+  /** The scene is going away: drop every object without touching anything else (safe twice). */
   destroy(): void {
-    this.reset();
+    this.rainState = 'off';
+    this.overlay?.destroy();
+    this.overlay = null;
+    this.flashRect?.destroy();
+    this.flashRect = null;
+    this.vista?.destroy();
+    this.vista = null;
+    this.reflection?.destroy();
+    this.reflectionGlow?.destroy();
+    this.reflection = this.reflectionGlow = null;
+    for (const o of this.orbiters) o.destroy();
+    this.orbiters = [];
+    for (const s of this.shafts) s.destroy();
+    this.shafts = [];
     for (const r of this.rain) r.img.destroy();
     this.rain = [];
     for (const d of this.decor) {

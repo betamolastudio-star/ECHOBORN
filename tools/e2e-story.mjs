@@ -236,6 +236,14 @@ await run('archive.choice.seal', async () => {
   await page.keyboard.up('KeyW');
   await readTalk(page);
   await settle(page);
+  // Phase 7: the Archivist's Warning plays on arrival; then the arena and its own entry scene
+  if (await page.evaluate(() => window.__echoborn.save.story.seen.includes('scene:archive.warning') && !window.__echoborn.save.story.seen.includes('scene:archive'))) {
+    await page.keyboard.down('KeyW');
+    await waitCine(page, 60000);
+    await page.keyboard.up('KeyW');
+    await readTalk(page);
+    await settle(page);
+  }
   await page.waitForFunction(() => window.__echoborn.world.enemies.some((e) => e.kind === 'archivist' && e.active), null, { timeout: 30000 });
   await page.evaluate(() => {
     const w = window.__echoborn.world;

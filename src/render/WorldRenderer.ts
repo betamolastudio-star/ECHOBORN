@@ -102,6 +102,9 @@ export class WorldRenderer {
   /** Phase 7: decor, secret props, micro events and the new cinematic effects. */
   readonly secrets: SecretsView;
 
+  /** Which ambience the area has (butterflies only fly in green places). */
+  private ambienceKind: 'grove' | 'crossing' = 'grove';
+
   /** Cosmetic scarf (null = the default teal). */
   setScarf(id: string | null): void {
     const key = id && this.scene.textures.exists(`hero_${id}`) ? `hero_${id}` : 'hero';
@@ -134,6 +137,7 @@ export class WorldRenderer {
       addSheet(scene, key, s, { s: [0, 0, s.width, s.height] });
       scene.add.image(0, ty * TILE - STRIP_OVER, key, 's').setOrigin(0).setDepth((ty + 1) * TILE);
     }
+    this.ambienceKind = ambience;
     if (ambience === 'crossing') this.buildCrossingAmbience();
     // trees, tall grass, water shimmer
     for (let ty = 0; ty < map.h; ty++) {
@@ -1144,6 +1148,26 @@ export class WorldRenderer {
         im.setAlpha(Math.sin(k * Math.PI) * (0.5 + Math.sin(o.t * 7 + ph) * 0.3));
       },
     });
+    // Phase 7: a butterfly now and then in green places, fluttering along a lazy path
+    if (this.ambienceKind === 'grove' && Math.random() < 0.1) {
+      const bx = v.x + Math.random() * v.width;
+      const by = v.y + v.height * (0.2 + Math.random() * 0.6);
+      const tint = [0xf6ecc0, 0xf39bbb, 0x9fd0ff, 0xc7a4ff, 0xffd36e][Math.floor(Math.random() * 5)];
+      const fly = this.scene.add.image(bx, by, 'secrets', 'fx_butterfly0').setTint(tint).setDepth(D_TOP - 4).setAlpha(0);
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      const ph = Math.random() * 6;
+      this.transients.push({
+        obj: fly,
+        t: 0,
+        life: 6 + Math.random() * 3,
+        step: (o, k) => {
+          const im = o.obj as Phaser.GameObjects.Image;
+          im.setPosition(bx + dir * o.t * 12 + Math.sin(o.t * 1.3 + ph) * 10, by + Math.sin(o.t * 2.1 + ph) * 6 - o.t * 2);
+          im.setFrame(Math.floor(o.t * 9) % 2 ? 'fx_butterfly1' : 'fx_butterfly0').setFlipX(dir < 0);
+          im.setAlpha(Math.min(1, k * 6, (1 - k) * 6));
+        },
+      });
+    }
     // the occasional falling leaf
     if (Math.random() < 0.25) {
       const lx = v.x + Math.random() * v.width;

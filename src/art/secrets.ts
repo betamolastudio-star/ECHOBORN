@@ -852,6 +852,19 @@ export function buildSecrets(): Sheet {
     pc.line(15, 3, 17, 0, c);
   });
   for (let f = 0; f < 2; f++)
+    p.add(`fx_butterfly${f}`, 7, 5, (pc) => {
+      pc.rect(3, 1, 1, 3, 0x6a6a7a);
+      if (f === 0) {
+        pc.rect(0, 0, 3, 2, 0xffffff);
+        pc.rect(4, 0, 3, 2, 0xffffff);
+        pc.rect(1, 2, 2, 2, 0xe8e8f0);
+        pc.rect(4, 2, 2, 2, 0xe8e8f0);
+      } else {
+        pc.rect(2, 0, 1, 3, 0xffffff);
+        pc.rect(4, 0, 1, 3, 0xffffff);
+      }
+    });
+  for (let f = 0; f < 2; f++)
     p.add(`cat${f}`, 14, 9, (pc) => {
       const c = 0x4a4048;
       pc.ellipse(6, 5, 4.5, 2.4, c);

@@ -568,6 +568,13 @@ export class Audio {
     this.tone('sine', mtof(midi - 12), mtof(midi - 12), 1.2, 0.025, 0.36, pan);
   }
 
+  /** A faraway note (the Ninefold Seal humming the Echo motif): volume and pan given by the caller. */
+  far(midi: number, vol: number, pan: number): void {
+    if (!this.ready || this.paused || vol <= 0.002) return;
+    this.tone('sine', mtof(midi), mtof(midi), 1.4, vol, 0, pan);
+    this.tone('sine', mtof(midi - 12), mtof(midi - 12), 1.1, vol * 0.4, 0.36, pan);
+  }
+
   /** Short original tunes for Phase 7 events. */
   tune(kind: 'mushrooms' | 'heart' | 'singer'): void {
     if (!this.ready || this.paused) return;

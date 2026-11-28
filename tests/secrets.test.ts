@@ -396,3 +396,44 @@ test('puzzles solved in an earlier visit look solved after a reload', () => {
   assert.ok(world.props.filter((p): p is EchoTarget => p instanceof EchoTarget && p.sid.startsWith('lamp.')).every((t) => t.lit));
   assert.ok(world.props.filter((p): p is EchoTarget => p instanceof EchoTarget && p.sid.startsWith('brazier.')).every((t) => t.lit));
 });
+
+test('the smaller secrets: dry roots, camp, reflection, islet, workshop, wrong memory, each paid once', () => {
+  const s = save({ bosses: ['knight'] });
+  const g = build('grove', s);
+  const roots = g.world.props.find((p): p is EchoTarget => p instanceof EchoTarget && p.sid === 'grove.roots')!;
+  roots.onHit(g.world, { dmg: 1, team: 'player', sx: 0, sy: 0, knock: 0, tags: ['fire'] });
+  drain(g.eng, g.world);
+  assert.ok(s.world.secrets.includes('sec:grove.roots'));
+  assert.ok((g.world.props.find((p) => p instanceof SecretWall && p.group === 'grove.roots') as SecretWall).open);
+  const shards = s.shards;
+  assert.ok(g.eng.handle({ kind: 'curio', id: 'grove.cache' }).some((a) => a.a === 'shards'));
+  assert.equal(g.eng.handle({ kind: 'curio', id: 'grove.cache' }).filter((a) => a.a === 'shards').length, 0, 'the cache pays once');
+  assert.ok(s.shards > shards);
+  g.eng.handle({ kind: 'curio', id: 'camp.pack' });
+  assert.ok(s.world.relics.includes('relic:compass') && s.world.secrets.includes('sec:grove.camp'));
+  const dev = g.eng.handle({ kind: 'zone', id: 'dev.enter' });
+  assert.ok(dev.some((a) => a.a === 'found' && a.id === 'egg:workshop'));
+  assert.ok(g.eng.handle({ kind: 'curio', id: 'dev.gift' }).some((a) => a.a === 'cosmetic' && a.id === 'scarf_sketch'));
+  assert.equal(g.eng.handle({ kind: 'curio', id: 'dev.gift' }).filter((a) => a.a === 'cosmetic').length, 0);
+  const c = build('crossing', s);
+  assert.ok(c.eng.handle({ kind: 'curio', id: 'garden.mirror' }).some((a) => a.a === 'scene' && a.id === 'scene:reflection'));
+  c.eng.onScene('scene:reflection');
+  assert.ok(s.world.secrets.includes('egg:reflection'));
+  const r = build('refuge', s);
+  r.eng.handle({ kind: 'relic', id: 'relic:figurine' });
+  assert.ok(s.world.secrets.includes('sec:refuge.islet'));
+  s.story.memories.push('mem:refuge.council');
+  r.eng.onMemory('mem:refuge.council');
+  assert.ok(s.world.secrets.includes('egg:council'));
+});
+
+test('the Watcher chain completes from the camp memory, the viewpoint scene and the reflection', () => {
+  const s = save({ bosses: ['knight'] }, ['span.held']);
+  s.story.memories.push('mem:grove.camp');
+  const c = build('crossing', s);
+  assert.ok(c.eng.handle({ kind: 'zone', id: 'zone.viewpoint' }).some((a) => a.a === 'scene' && a.id === 'scene:watcher.returns'));
+  s.story.seen.push('scene:watcher.returns');
+  assert.equal(c.eng.handle({ kind: 'zone', id: 'zone.viewpoint' }).length, 0, 'it plays once');
+  const done = c.eng.onScene('scene:reflection');
+  assert.ok(done.some((a) => a.a === 'chain' && a.id === 'chain:watcher'));
+});

@@ -122,6 +122,9 @@ export class GameScene extends Phaser.Scene {
   /** Secret scenes waiting for a fight to end (a story scene never interrupts combat). */
   private pendingScenes: { kind: 'memory' | 'scene'; id: string }[] = [];
   private snoreT = 0;
+  /** The Ninefold Seal's distant melody: next note and when. */
+  private humT = 0;
+  private humStep = 0;
   /** The secret scene playing now (a second request for it is ignored). */
   private secretPlaying: string | null = null;
   /** Relic, secret and mystery notices, one after another (they share one toast). */
@@ -324,10 +327,15 @@ export class GameScene extends Phaser.Scene {
     tele.mark('firstFrame');
     this.syncGameplayState();
     this.events.once('shutdown', () => {
-      this.director.destroy();
-      this.view.secrets.destroy();
-      audio.rain(false);
+      // the save first; then the clean-up, which must never stop the next area from starting
       this.s.store.flush();
+      for (const step of [() => this.director.destroy(), () => this.view.secrets.destroy(), () => audio.rain(false)]) {
+        try {
+          step();
+        } catch (err) {
+          console.warn('[echoborn] clean-up step failed', err);
+        }
+      }
     });
     this.storyOnEnter(areaId);
   }
@@ -1123,6 +1131,23 @@ export class GameScene extends Phaser.Scene {
       const next = this.pendingScenes.shift();
       if (next) return void this.playSecret(next.kind, next.id);
       if (this.secrets?.sealReady()) return void this.playSecret('scene', 'scene:seal');
+    }
+    // the sealed door hums the Echo motif, clearer as you come closer; violet motes show it too
+    if (this.area.id === 'refuge' && !save.world.flags.includes('open:refuge.seal')) {
+      const sx = 48 * TILE + 8;
+      const sy = 5.5 * TILE + 8;
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      this.humT -= 1 / 60;
+      if (d < 320 && this.humT <= 0) {
+        this.humT = 0.62;
+        const k = 1 - d / 320;
+        const motif = [69, 74, 76, 77, 76, 74, 0, 0];
+        const n = motif[this.humStep++ % motif.length];
+        if (n) {
+          this.s.audio.far(n, 0.07 * k * k, Math.max(-0.7, Math.min(0.7, (sx - p.x) / 220)));
+          if (k > 0.25) this.area.world.fx.push({ t: 'cast', x: sx, y: sy - 6, color: '#a98cff' });
+        }
+      }
     }
     if (this.area.id === 'grove' && Math.abs(p.x - 67.5 * TILE) < 140 && Math.abs(p.y - 42 * TILE) < 90) {
       this.snoreT -= 1 / 60;

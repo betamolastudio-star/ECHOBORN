@@ -8,6 +8,7 @@ import { buildProps } from '../art/props.ts';
 import { buildRefuge } from '../art/refuge.ts';
 import { buildArchivist } from '../art/archivist.ts';
 import { buildCharacters } from '../art/characters.ts';
+import { buildSecrets } from '../art/secrets.ts';
 import { PAL } from '../art/palette.ts';
 import { paintTallGrass, paintTree, paintWaterShimmer } from '../art/world.ts';
 
@@ -91,6 +92,8 @@ export function registerTextures(scene: Phaser.Scene): void {
   addSheet(scene, 'archivist', arch.canvas, arch.frames);
   const chars = buildCharacters();
   addSheet(scene, 'chars', chars.canvas, chars.frames);
+  const secrets = buildSecrets();
+  addSheet(scene, 'secrets', secrets.canvas, secrets.frames);
   const refuge = buildRefuge();
   addSheet(scene, 'refuge', refuge.canvas, refuge.frames);
   for (let v = 0; v < 2; v++) {

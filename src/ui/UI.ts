@@ -291,6 +291,16 @@ export class UI {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 3200);
   }
 
+  /** A discreet notice with custom (already escaped) content: relics, secrets (Phase 7). */
+  toastHtml(html: string, ms = 3600): void {
+    this.toastEl.innerHTML = html;
+    this.toastEl.classList.remove('show');
+    void this.toastEl.offsetWidth;
+    this.toastEl.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), ms);
+  }
+
   /** Area name when entering a new region. */
   banner(name: string): void {
     this.bannerEl.textContent = L(name);

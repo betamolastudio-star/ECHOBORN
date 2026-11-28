@@ -27,7 +27,7 @@ export interface DecorSpec {
   at: [number, number];
   /** Depth offset (px) relative to the base y; negative draws behind things standing at the same row. */
   depth?: number;
-  anim?: 'bob' | 'flicker' | 'sway' | 'hover' | 'clock' | 'pulse' | 'drift';
+  anim?: 'bob' | 'flicker' | 'sway' | 'hover' | 'clock' | 'pulse' | 'drift' | 'spark';
   /** Animation parameter (the clock's stopped hour, a phase...). */
   p?: number;
   glow?: number;
@@ -35,6 +35,8 @@ export interface DecorSpec {
   solid?: [number, number];
   /** Fades when the player stands inside this tile rect [x0, y0, x1, y1] (the hollow tree). */
   fadeIn?: [number, number, number, number];
+  /** How far it fades (default 0.18). */
+  fadeTo?: number;
   flip?: boolean;
   /** Drawn flat on the ground (decals). */
   flat?: boolean;
@@ -136,7 +138,7 @@ function groveProps(_save: SaveData): PropSpec[] {
     { k: 'curio', id: 'grove.cache', at: [7, 44], frame: 'chest', solid: true, hw: 5, hh: 4, prompt: N('Open') },
     // the Hollow Tree
     { k: 'curio', id: 'grove.diary', at: [11.4, 30], frame: 'diary', prompt: N('Read') },
-    { k: 'target', id: 'grove.lantern', at: [15, 29], accepts: ['fire'], frame: 'lanternOld', hw: 3, hh: 3 },
+    { k: 'target', id: 'grove.lantern', at: [14.4, 29.6], accepts: ['fire'], frame: 'lanternOld', hw: 3, hh: 3 },
     { k: 'relic', id: 'relic:toy.lantern', at: [13.4, 29.2], when: and(flag('tree.memory'), relicFree('relic:toy.lantern')) },
     // the Wisp Glade
     { k: 'wire', id: 'glade.enter', at: [7, 6], size: [3.5, 2.5], repeat: true },
@@ -317,6 +319,8 @@ function groveDecor(save: SaveData): DecorSpec[] {
     // the Sleeping Guardian
     { frame: 'sleeperBed', at: [67.5, 43.4], flat: true },
     // the Unfinished Corner
+    // the workshop hides under the canopy until you are inside
+    { frame: 'fx_coverWorkshop', at: [64, 11.2], depth: 80, fadeIn: [61, 6, 67, 10], fadeTo: 0 },
     { frame: 'devMug', at: [61.8, 7.7], depth: 12 },
     { frame: 'devSketch', at: [62.8, 7.8], depth: 12 },
     // the Silent Pond: reeds
@@ -342,7 +346,7 @@ function crossingDecor(save: SaveData): DecorSpec[] {
   const out: DecorSpec[] = [
     // the clock tower face: one minute before nine (it runs once the gears remember)
     { frame: 'clockTower', at: [19, 44], depth: -2, solid: [1.2, 0.4] },
-    { frame: 'clockHands', at: [19, 41.9], anim: 'clock', p: run ? -1 : 8.98, depth: 2 },
+    { frame: 'clockHands', at: [19, 42.5], anim: 'clock', p: run ? -1 : 8.98, depth: 2 },
     ...CLOCKS.map(([x, y, h]): DecorSpec => ({ frame: 'clockSmall', at: [x, y], anim: 'clock', p: h })),
     // the Frozen Dinner: a table, chairs and plates hanging in the stopped second
     { frame: 'window', at: [45.5, 43.1], glow: 0xb8a8ff, anim: 'pulse' },
@@ -377,7 +381,12 @@ function refugeDecor(save: SaveData): DecorSpec[] {
     { frame: 'houseShell', at: [6.5, 7.6], depth: -6 },
     { frame: 'sealDoor', at: [48, 6.6], depth: 1 },
     { frame: 'chamberGlow', at: [54.5, 5.5], glow: 0xa98cff, anim: 'pulse', depth: -60 },
+    // the Forgotten Chamber stays under the forest until you walk in
+    { frame: 'fx_coverChamber', at: [54.5, 10.6], depth: 120, fadeIn: [51.5, 1, 58, 9.5], fadeTo: 0 },
+    // Orren repairing a device by the Forge
+    { frame: '', at: [16.5, 15], anim: 'spark' },
   ];
+  if (!hasFlag(save, 'open:refuge.seal')) out.push({ frame: 'fx_coverPassage', at: [51, 7.6], depth: 60, fadeIn: [48.5, 4.5, 51.5, 6.5], fadeTo: 0 });
   HOUSE_ITEMS.forEach(([m, frame], i) => {
     if (save.story.memories.includes(m)) out.push({ frame, at: HOUSE_SLOTS[i] });
   });

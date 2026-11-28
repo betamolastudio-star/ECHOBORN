@@ -58,6 +58,11 @@ export class Villager extends Prop {
   private wait = 0;
   facing = 1;
   moving = false;
+  /** Phase 7: a daily routine (walk to each stop, stay a while) instead of wandering at random. */
+  route: { x: number; y: number; wait: number; face?: number }[] | null = null;
+  private stop = 0;
+  /** What the villager is doing at the current stop (the renderer shows it). */
+  doing = '';
   constructor(x: number, y: number, who: string, roam: number) {
     super(x, y);
     this.who = who;
@@ -88,7 +93,18 @@ export class Villager extends Prop {
     const dx = this.tx - this.x;
     const dy = this.ty - this.y;
     const d = Math.hypot(dx, dy);
-    if (d < 1 || this.roam <= 0) {
+    if (this.route && d < 1) {
+      // arrived: do the thing this stop is for, then head for the next one
+      const cur = this.route[this.stop];
+      this.wait = cur.wait;
+      if (cur.face) this.facing = cur.face;
+      this.stop = (this.stop + 1) % this.route.length;
+      const nx = this.route[this.stop];
+      this.tx = nx.x;
+      this.ty = nx.y;
+      return;
+    }
+    if (!this.route && (d < 1 || this.roam <= 0)) {
       this.wait = world.rng.range(1.5, 4);
       const a = world.rng.range(0, Math.PI * 2);
       const r = world.rng.range(0, this.roam);

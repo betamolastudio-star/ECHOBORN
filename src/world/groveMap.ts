@@ -109,7 +109,9 @@ export function buildGroveRows(): string[] {
   path(g, [[23, 26], [23, 31]], '=', 1);
   // the Silent Pond: a still water between the quiet pool and a sunken grotto
   rect(g, 32, 33, 34, 35, 'r');
-  rect(g, 35, 32, 41, 36, '~');
+  rect(g, 36, 32, 40, 32, '~');
+  rect(g, 35, 33, 41, 35, '~');
+  rect(g, 36, 36, 40, 36, '~');
   rect(g, 42, 33, 43, 35, '.');
   path(g, [[42, 34], [45, 34]], '=', 1);
   // the Forgotten Camp, east of the hollow
@@ -157,6 +159,13 @@ export function buildGroveRows(): string[] {
       if (nearForest && hash2(x, y, 5) < 0.22) g[y][x] = 'T';
     }
   }
+
+  // keep the secret clearings readable: no random trees in front of the mushrooms or the stones
+  for (const [x0, y0, x1, y1] of [
+    [18, 31, 29, 38],
+    [29, 4, 36, 8],
+  ] as [number, number, number, number][])
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g[y][x] === 'T') g[y][x] = '.';
 
   // --- ruins around the shrine
   for (const [x, y] of [

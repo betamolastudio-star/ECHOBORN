@@ -5,6 +5,12 @@
  */
 export type Milestone =
   | 'firstFrame'
+  // Phase 7
+  | 'firstSecret'
+  | 'firstRelic'
+  | 'firstEgg'
+  | 'ninthEcho'
+  | 'firstReplay'
   | 'firstInput'
   | 'firstMove'
   | 'firstAttack'

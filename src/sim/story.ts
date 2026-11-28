@@ -12,6 +12,11 @@ export class StoryNpc extends Prop {
   readonly kind = 'storyNpc';
   readonly who: 'lyra' | 'orren';
   facing = 1;
+  /** Phase 7: a quiet routine (Lyra goes to look at her crystal, then comes back). Paused while you are near. */
+  route: { x: number; y: number; wait: number; face?: number }[] | null = null;
+  private stop = 0;
+  private wait = 2;
+  moving = false;
   constructor(x: number, y: number, who: 'lyra' | 'orren') {
     super(x, y);
     this.who = who;
@@ -24,7 +29,31 @@ export class StoryNpc extends Prop {
   update(world: World): void {
     super.update(world);
     const p = world.player;
-    if (Math.hypot(p.x - this.x, p.y - this.y) < 48) this.facing = p.x >= this.x ? 1 : -1;
+    this.moving = false;
+    if (Math.hypot(p.x - this.x, p.y - this.y) < 48) {
+      this.facing = p.x >= this.x ? 1 : -1;
+      return;
+    }
+    if (!this.route) return;
+    if (this.wait > 0) {
+      this.wait -= 1 / 60;
+      return;
+    }
+    const tgt = this.route[this.stop];
+    const dx = tgt.x - this.x;
+    const dy = tgt.y - this.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1) {
+      this.wait = tgt.wait;
+      if (tgt.face) this.facing = tgt.face;
+      this.stop = (this.stop + 1) % this.route.length;
+      return;
+    }
+    const sp = 16 / 60;
+    this.x += (dx / d) * Math.min(sp, d);
+    this.y += (dy / d) * Math.min(sp, d);
+    this.facing = dx >= 0 ? 1 : -1;
+    this.moving = true;
   }
   interact(world: World): void {
     world.events.push({ t: 'talk', id: this.who });

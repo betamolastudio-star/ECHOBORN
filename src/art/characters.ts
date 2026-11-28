@@ -232,6 +232,25 @@ function kid(pc: PC, f: number, scarf: boolean): void {
   }
 }
 
+/** Bram, the Captain's son: a small boy in a brown tunic and cap with a wooden toy lantern. f2 holds it up. */
+function bram(pc: PC, f: number): void {
+  const b = f === 1 ? 1 : 0;
+  pc.ellipse(12, 27, 4.5, 1.1, 0x000000, 60);
+  boots(pc, 25, 0, 0, PAL.boots, PAL.trousers);
+  pc.rect(9, 17 + b, 7, 6, 0x8a6040);
+  pc.rect(14, 17 + b, 2, 6, 0x6a4630);
+  face(pc, 12, 13 + b, PAL.eye);
+  pc.ellipse(12, 10 + b, 4.5, 2.4, 0x5a7a9a);
+  pc.rect(8, 11 + b, 9, 1, 0x3a5a7a);
+  // the toy lantern
+  const ly = f === 2 ? 11 : 19 + b;
+  const lx = f === 2 ? 17 : 16;
+  pc.rect(lx, ly, 3, 4, 0xa8744e);
+  pc.px(lx + 1, ly + 1, PAL.emberHot);
+  pc.px(lx + 1, ly - 1, 0x5e3c26);
+  if (f === 2) pc.rect(15, 13, 2, 3, 0x8a6040);
+}
+
 /** Captain Sera Hale as she was on the bridge: helm and plume, a cloak, a spear. */
 function captain(pc: PC, f: number): void {
   const b = f === 1 ? 1 : 0;
@@ -293,6 +312,7 @@ export function buildCharacters(): { canvas: HTMLCanvasElement; frames: Record<s
   for (let f = 0; f < 2; f++) p.add(`teo${f}`, 24, 28, (pc) => kid(pc, f, true));
   for (let f = 0; f < 2; f++) p.add(`child${f}`, 24, 28, (pc) => kid(pc, f, false));
   for (let f = 0; f < 2; f++) p.add(`captain${f}`, 24, 28, (pc) => captain(pc, f));
+  for (let f = 0; f < 3; f++) p.add(`bram${f}`, 24, 28, (pc) => bram(pc, f));
   for (let f = 0; f < 4; f++) p.add(`memory${f}`, 16, 24, (pc) => memoryCrystal(pc, f, false));
   p.add('memoryDone', 16, 24, (pc) => memoryCrystal(pc, 0, true));
   // the Refuge after the choice: a memory lantern (keep) or a sealed lectern (seal)

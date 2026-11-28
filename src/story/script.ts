@@ -228,7 +228,9 @@ export type StageCmd =
   | 'crack'
   | 'sealOpen'
   | 'clockRun'
-  | 'notes';
+  | 'notes'
+  /** Ends every stage effect (called by the Director when a scene ends or is skipped). */
+  | 'reset';
 
 export type Step =
   | { k: 'wait'; s: number }

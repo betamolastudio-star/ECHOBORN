@@ -35,6 +35,15 @@ import { choiceOf, hasSeen, markSeen } from '../story/state.ts';
 import { Keepsake, MemoryEcho, StoryNpc } from '../sim/story.ts';
 import { lyraSpot } from '../story/place.ts';
 import { meet } from '../story/state.ts';
+import { SecretEngine, type SecretAction } from '../secrets/engine.ts';
+import { decorFor } from '../secrets/layout.ts';
+import { visit } from '../secrets/state.ts';
+import { chainToast, foundToast, relicToast } from '../ui/SecretsUI.ts';
+import { collection } from '../ui/SecretsUI.ts';
+import { secretById } from '../secrets/data.ts';
+import { unlockDef } from '../game/meta.ts';
+import { runStage, type StageCtx } from './stage.ts';
+import { ReplayScene } from './ReplayScene.ts';
 
 const STEP_MS = DT * 1000;
 const NEW_ECHOES: readonly EchoId[] = ['thorn', 'anchor', 'orbit', 'recall'];
@@ -108,6 +117,11 @@ export class GameScene extends Phaser.Scene {
   private cinematic = false;
   private director!: Director;
   private camTarget: { x: number; y: number } | null = null;
+  /** Phase 7: what the secrets of this area mean (null in expeditions). */
+  private secrets: SecretEngine | null = null;
+  /** Secret scenes waiting for a fight to end (a story scene never interrupts combat). */
+  private pendingScenes: { kind: 'memory' | 'scene'; id: string }[] = [];
+  private snoreT = 0;
 
   constructor() {
     super('game');
@@ -130,6 +144,9 @@ export class GameScene extends Phaser.Scene {
     this.mustAnswer = false;
     this.cinematic = false;
     this.camTarget = null;
+    this.secrets = null;
+    this.pendingScenes = [];
+    this.snoreT = 0;
   }
 
   create(data: SceneData = {}): void {
@@ -150,6 +167,9 @@ export class GameScene extends Phaser.Scene {
     const world = this.area.world;
     if (areaId === 'refuge') enableResidue(world);
     if (areaId !== 'expedition') placeStory(areaId, world, save);
+    // Phase 7: count the visit (the Following Wisp moves with it), then place the secrets
+    if (areaId === 'grove' || areaId === 'crossing' || areaId === 'refuge') visit(save, areaId);
+    this.secrets = areaId !== 'expedition' ? new SecretEngine(save, world, areaId) : null;
     storyUI = storyLayer(ui);
     const host = this;
     this.director = new Director({
@@ -168,6 +188,8 @@ export class GameScene extends Phaser.Scene {
       set camTarget(v) {
         host.camTarget = v;
       },
+      stage: (st, skipped) => runStage(host.stageCtx(), st, skipped),
+      heroAt: () => ({ x: host.area.world.player.x, y: host.area.world.player.y }),
     });
     if (areaId === 'stacks') tele.mark('stacksEnter');
 
@@ -187,6 +209,12 @@ export class GameScene extends Phaser.Scene {
     this.view.heartVein = choiceOf(save, 'memory') === 'keep';
     this.view.shakeEnabled = save.settings.shake;
     this.view.onBossIntro = (name) => ui.banner(name);
+    this.view.secrets.setDecor(decorFor(areaId, save));
+    this.view.secrets.owned = () => [...this.area.world.player.owned];
+    this.view.secrets.onRainEnd = () => {
+      audio.rain(false);
+      if (!this.cinematic) audio.playTrack(this.area.music);
+    };
     const cam = this.cameras.main;
     cam.setBounds(0, 0, world.map.pixelW, world.map.pixelH);
     cam.setRoundPixels(true);
@@ -289,6 +317,8 @@ export class GameScene extends Phaser.Scene {
     this.syncGameplayState();
     this.events.once('shutdown', () => {
       this.director.destroy();
+      this.view.secrets.destroy();
+      audio.rain(false);
       this.s.store.flush();
     });
     this.storyOnEnter(areaId);
@@ -588,7 +618,149 @@ export class GameScene extends Phaser.Scene {
         if (m) this.playMemory(m.id);
         break;
       }
+      case 'secret':
+        this.onSecret(e.kind, e.id, e.tag);
+        break;
+      case 'micro':
+        this.onMicro(e.id);
+        break;
     }
+  }
+
+  // ------------------------------------------------------------------ Phase 7: secrets
+
+  private stageCtx(): StageCtx {
+    return { scene: this, view: this.view, audio: this.s.audio, world: this.area.world, story: storyUI!, save: this.s.save, engine: this.secrets, music: this.area.music };
+  }
+
+  private fighting(): boolean {
+    return this.area.world.enemies.some((e) => e.active && !e.dead && !e.passive);
+  }
+
+  private onSecret(kind: 'curio' | 'relic' | 'zone' | 'echo', id: string, tag?: string): void {
+    if (!this.secrets) return;
+    const { save } = this.s;
+    // the rain over the quiet pool: once, after the hollow, never during a fight
+    if (id === 'zone.rain') {
+      if (!hasSeen(save, 'scene:rain') && save.encounters.includes('hollow') && !this.fighting() && !this.director.busy && !this.view.secrets.raining) this.queueSecret('scene', 'scene:rain');
+      return;
+    }
+    this.runSecretActions(this.secrets.handle({ kind, id, tag }));
+  }
+
+  private runSecretActions(acts: SecretAction[]): void {
+    const { ui, audio, save, tele } = this.s;
+    let dirty = false;
+    for (const a of acts) {
+      switch (a.a) {
+        case 'hint':
+          ui.hint(L(a.text, a.params), a.ms ?? 4500);
+          break;
+        case 'read':
+          void this.director.read(L(a.name), a.lines.map((t) => L(t, a.params)));
+          break;
+        case 'memory':
+        case 'scene':
+          this.queueSecret(a.a, a.id);
+          break;
+        case 'relic':
+          dirty = true;
+          relicToast(ui, save, a.id);
+          audio.play('upgrade');
+          tele.mark('firstRelic');
+          break;
+        case 'found': {
+          dirty = true;
+          const def = secretById(a.id);
+          this.time.delayedCall(acts.some((x) => x.a === 'relic') ? 4300 : 0, () => foundToast(ui, save, a.id));
+          tele.mark('firstSecret');
+          if (def?.cat === 'egg') tele.mark('firstEgg');
+          if (a.id === 'myst:ninth') tele.mark('ninthEcho');
+          break;
+        }
+        case 'chain':
+          dirty = true;
+          this.time.delayedCall(4500, () => chainToast(ui, a.id));
+          break;
+        case 'clue':
+          ui.hint(L('A clue to the Ninth Echo ({n}/3).', { n: a.n }), 4500);
+          break;
+        case 'shards':
+          dirty = true;
+          ui.hint(L('+{n} Memory Shards', { n: a.n }), 3000);
+          break;
+        case 'cosmetic':
+          dirty = true;
+          ui.hint(L('New scarf: {name}. Wear it at the Heart Crystal.', { name: L(unlockDef(a.id)?.name ?? a.id) }), 5000);
+          break;
+        case 'refresh':
+          this.view.secrets.setDecor(decorFor(this.area.id, save));
+          break;
+        case 'sfx':
+          audio.play(a.id, a.x, a.y);
+          break;
+        case 'note':
+          audio.note(a.midi, a.x, a.y);
+          this.view.secrets.note(a.x, a.y, a.n, [0x9fe8ff, 0xc7a4ff, 0xffb3d9, 0xe8cf7e][Math.max(0, a.n - 1)] ?? 0xc7a4ff);
+          break;
+        case 'trace':
+          this.view.secrets.trace();
+          break;
+      }
+    }
+    if (dirty || acts.length) this.persist(true);
+  }
+
+  /** A memory or scene started by a secret: right away, or as soon as the fight is over. */
+  private queueSecret(kind: 'memory' | 'scene', id: string): void {
+    if (this.fighting() || this.director.busy) {
+      if (!this.pendingScenes.some((p) => p.id === id)) this.pendingScenes.push({ kind, id });
+      return;
+    }
+    void this.playSecret(kind, id);
+  }
+
+  private async playSecret(kind: 'memory' | 'scene', id: string): Promise<void> {
+    if (kind === 'memory') {
+      const m = memoryById(id);
+      if (!m) return;
+      const fresh = !this.s.save.story.memories.includes(id);
+      await this.director.playMemory(m);
+      this.memoryDone(id, fresh);
+      return;
+    }
+    const sc = SCENES[id];
+    if (!sc) return;
+    await this.director.play(sc);
+    if (this.secrets) this.runSecretActions(this.secrets.onScene(id));
+  }
+
+  /** Small world events with a voice: Pip and Oda notice things. */
+  private onMicro(id: string): void {
+    const { ui, save } = this.s;
+    if (id === 'pip') say(ui, L(save.world.relics.includes('relic:figurine') ? N('Pip: You found a knight on the pond? It isn’t mine. …Can I hold it?') : save.world.secrets.length > 4 ? N('Pip: Wren says you find things nobody else finds. Find me a frog.') : N('Pip: Did you see the cat? It always goes that way. I don’t know where that way goes.')));
+    if (id === 'lamplight') say(ui, L(N('Oda: There. Now it remembers it’s a lantern.')));
+  }
+
+  /** The Archive's Replays: the scene again, over the paused game. */
+  private replay(id: string): void {
+    const { ui, save, tele } = this.s;
+    if (this.cinematic || this.area.id === 'expedition') return;
+    ui.closeModal();
+    this.menuOpen = false;
+    this.setCinematic(true);
+    tele.mark('firstReplay');
+    if (!this.scene.manager.keys['replay']) this.scene.add('replay', ReplayScene, false);
+    this.scene.launch('replay', {
+      id,
+      save,
+      music: this.area.music,
+      onDone: () => {
+        this.setCinematic(false);
+        this.s.audio.playTrack(this.area.music);
+      },
+    });
+    this.scene.bringToTop('replay');
   }
 
   // ------------------------------------------------------------------ refuge
@@ -625,7 +797,7 @@ export class GameScene extends Phaser.Scene {
         return;
       case 'archive':
         this.menuOpen = true;
-        archive(ui, save);
+        archive(ui, save, (id) => this.replay(id));
         return;
       case 'table': {
         this.menuOpen = true;
@@ -901,6 +1073,8 @@ export class GameScene extends Phaser.Scene {
   /** Scenes that play when you arrive somewhere for the first time. */
   private storyOnEnter(areaId: AreaId): void {
     const { save } = this.s;
+    if (areaId === 'stacks' && !save.story.archivist && !hasSeen(save, 'scene:archive.warning')) this.time.delayedCall(700, () => this.queueSecret('scene', 'scene:archive.warning'));
+    if (areaId === 'refuge' && save.story.ending && save.story.memories.length >= 10 && !hasSeen(save, 'scene:remembered')) this.time.delayedCall(1400, () => this.queueSecret('scene', 'scene:remembered'));
     if (areaId === 'crossing' && !hasSeen(save, 'scene:ruins') && !save.bosses.includes('knight')) this.time.delayedCall(900, () => void this.director.play(SCENES['scene:ruins']).then(() => this.placeLyra()));
   }
 
@@ -909,6 +1083,19 @@ export class GameScene extends Phaser.Scene {
     if (this.director.busy || this.s.ui.modal || this.beatsPending > 0) return;
     const { save } = this.s;
     const p = this.area.world.player;
+    // Phase 7: secret scenes held back by a fight, and the Ninefold Seal
+    if (!this.fighting()) {
+      const next = this.pendingScenes.shift();
+      if (next) return void this.playSecret(next.kind, next.id);
+      if (this.secrets?.sealReady()) return void this.playSecret('scene', 'scene:seal');
+    }
+    if (this.area.id === 'grove' && Math.abs(p.x - 67.5 * TILE) < 140 && Math.abs(p.y - 42 * TILE) < 90) {
+      this.snoreT -= 1 / 60;
+      if (this.snoreT <= 0) {
+        this.snoreT = 3.2;
+        this.s.audio.play('snore', 67.5 * TILE, 43 * TILE);
+      }
+    }
     const tx = p.x / TILE;
     const ty = p.y / TILE;
     if (this.area.id !== 'grove') return;
@@ -970,6 +1157,7 @@ export class GameScene extends Phaser.Scene {
 
   private memoryDone(id: string, fresh: boolean): void {
     for (const p of this.area.world.props) if (p instanceof MemoryEcho && p.memory === id) p.recovered = true;
+    if (this.secrets) this.runSecretActions(this.secrets.onMemory(id));
     if (!fresh) return;
     const m = memoryById(id)!;
     this.s.audio.play('upgrade');
@@ -1196,9 +1384,14 @@ export class GameScene extends Phaser.Scene {
       journal: () => {
         ui.closeModal();
         this.menuOpen = true;
-        journal(ui, this.s.save, () => {
+        const back = () => {
           ui.closeModal();
           this.togglePause();
+        };
+        journal(ui, this.s.save, back, () => {
+          ui.closeModal();
+          this.menuOpen = true;
+          collection(ui, this.s.save, back, inRun ? null : (id) => this.replay(id));
         });
       },
       prologue: inRun

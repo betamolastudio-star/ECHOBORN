@@ -21,6 +21,8 @@ import { Altar, RunPortal } from '../sim/runProps.ts';
 import { ELITE_TINT, type EliteTrait } from '../sim/elite.ts';
 import { Archivist, Erasure, HostileEcho, TemporalCopy, TimeField } from '../sim/archivist.ts';
 import { addSheet } from './textures.ts';
+import { SecretsView } from './SecretsView.ts';
+import { GhostSpan, ReflectBridge } from '../sim/secrets.ts';
 
 const D_GROUND = -100000;
 const D_DECAL = -50000;
@@ -46,12 +48,7 @@ const MAX_TRANSIENTS = 140;
 
 const hexNum = (s: string) => parseInt(s.slice(1), 16);
 
-interface Transient {
-  obj: Phaser.GameObjects.Image | Phaser.GameObjects.Container;
-  t: number;
-  life: number;
-  step: (o: Transient, k: number) => void;
-}
+import type { Transient } from './SecretsView.ts';
 
 interface ActorView {
   sprite: Phaser.GameObjects.Sprite;
@@ -102,6 +99,8 @@ export class WorldRenderer {
   private shafts: { img: Phaser.GameObjects.Image; a: number; ph: number }[] = [];
   /** A faint pool of light at the hero's feet: it lifts the hero off the ground. */
   private playerPool!: Phaser.GameObjects.Image;
+  /** Phase 7: decor, secret props, micro events and the new cinematic effects. */
+  readonly secrets: SecretsView;
 
   /** Cosmetic scarf (null = the default teal). */
   setScarf(id: string | null): void {
@@ -119,10 +118,13 @@ export class WorldRenderer {
 
     // bridges that appear and vanish are sprites, so the baked ground shows the void under them
     const dynamicVoid = new Set<string>();
-    for (const p of world.props) if (p instanceof DriftSpan || p instanceof FallenSpan) for (const [tx, ty] of p.tiles) dynamicVoid.add(`${tx},${ty}`);
+    for (const p of world.props) if (p instanceof DriftSpan || p instanceof FallenSpan || p instanceof GhostSpan) for (const [tx, ty] of p.tiles) dynamicVoid.add(`${tx},${ty}`);
+    // a bridge the pond remembered stays painted as water: its planks are sprites
+    const paintAs = new Map<string, string>();
+    for (const p of world.props) if (p instanceof ReflectBridge) for (const [tx, ty] of p.tiles) paintAs.set(`${tx},${ty}`, '~');
     // ground and baked rows (texture keys are per area so nothing stale survives a switch)
     const gKey = `ground_${areaId}`;
-    const ground = paintGround(map, dynamicVoid);
+    const ground = paintGround(map, dynamicVoid, paintAs);
     addSheet(scene, gKey, ground, { g: [0, 0, ground.width, ground.height] });
     scene.add.image(0, 0, gKey, 'g').setOrigin(0).setDepth(D_GROUND);
     for (let ty = 0; ty < map.h; ty++) {
@@ -206,6 +208,20 @@ export class WorldRenderer {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(D_TOP + 10);
     this.buildAtmosphere(ambience);
+    this.secrets = new SecretsView({
+      scene,
+      world,
+      time: () => this.time,
+      gTop: this.gTop,
+      gGround: this.gGround,
+      spark: (x, y, t, n, sp) => this.spark(x, y, t, n, sp),
+      puff: (x, y, n) => this.puff(x, y, n),
+      flashGlow: (x, y, t, sc, l) => this.flashGlow(x, y, t, sc, l),
+      ring: (x, y, t, a, b, l) => this.ring(x, y, t, a, b, l),
+      push: (t) => this.pushTransient(t),
+      prompt: (x, y, p) => this.drawPrompt(x, y, p),
+      sfx: (id, x, y) => audio.play(id, x, y),
+    });
     if (scene.game.renderer.type === Phaser.WEBGL) {
       try {
         cam.postFX.addVignette(0.5, 0.5, 0.92, 0.28);
@@ -335,6 +351,7 @@ export class WorldRenderer {
     if (this.fragments.length || this.fogs.length) this.animateAmbience();
     this.animateAtmosphere();
     this.updateTransients(dt);
+    this.secrets.update(dt);
     this.ambient(dt);
     for (const fx of w.fx) this.handleFx(fx);
     w.fx.length = 0;
@@ -573,10 +590,13 @@ export class WorldRenderer {
       if (p.variant === 'lantern') return [im, s.add.image(p.x, p.y - 22, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xa98cff).setScale(1.2).setDepth(D_TOP - 21)];
       return [im];
     }
-    return [];
+    return this.secrets.makeView(p) ?? [];
   }
 
   private updatePropView(p: Prop, v: Phaser.GameObjects.Image[]): void {
+    if (this.secrets.updateView(p, v)) return;
+    // the world that never broke (the Ninth Echo): the people of today are not there
+    if (p instanceof Villager || p instanceof StoryNpc) for (const o of v) o.setVisible(!this.secrets.alt);
     if (p instanceof Bramble && p.burning >= 0) {
       const k = p.burning / 0.6;
       v[0].setTint(Math.floor(this.time * 20) % 2 ? 0xffa060 : 0xff6040).setScale(1, 1 - k * 0.7).setAlpha(1 - k * 0.5);
@@ -650,7 +670,8 @@ export class WorldRenderer {
       v[1].setPosition(Math.round(p.x), Math.round(p.y) + 3);
       this.drawPrompt(p.x, p.y - 26, p);
     } else if (p instanceof StoryNpc) {
-      v[0].setFrame(`${p.who}${Math.floor(this.time * 1.6 + p.id) % 2}`).setFlipX(p.facing < 0);
+      v[0].setFrame(`${p.who}${Math.floor(this.time * (p.moving ? 6 : 1.6) + p.id) % 2}`).setFlipX(p.facing < 0).setPosition(Math.round(p.x), Math.round(p.y) + 6).setDepth(p.y + 5);
+      v[1].setPosition(Math.round(p.x), Math.round(p.y) + 5);
       this.drawPrompt(p.x, p.y - 28, p);
     } else if (p instanceof MemoryEcho) {
       v[0].setFrame(p.recovered ? 'memoryDone' : `memory${Math.floor(this.time * 5) % 4}`);
@@ -1381,6 +1402,9 @@ export class WorldRenderer {
         break;
       case 'shake':
         if (this.shakeEnabled) this.scene.cameras.main.shake(fx.dur * 1000, Math.min(0.02, fx.amount / 480));
+        break;
+      case 'micro':
+        this.secrets.micro(fx.id, fx.x, fx.y, fx.v);
         break;
       case 'sfx':
         this.audio.play(fx.id, fx.x, fx.y);

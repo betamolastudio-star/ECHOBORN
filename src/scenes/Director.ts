@@ -31,6 +31,10 @@ export interface DirectorHost {
   busyElsewhere(): boolean;
   /** World-space camera target while a scene runs; null hands the camera back. */
   camTarget: { x: number; y: number } | null;
+  /** Phase 7 stage commands (rain, flashes, visions...). `skipped` asks for the end state at once. */
+  stage?(st: Extract<Step, { k: 'stage' }>, skipped: boolean): Promise<void> | void;
+  /** Where the hero stands now (emote bubbles). */
+  heroAt?(): { x: number; y: number };
 }
 
 const T = (t: number) => t * 16 + 8;
@@ -45,7 +49,43 @@ const SPRITES: Record<string, [string, string, boolean]> = {
   knight: ['chars', 'captain', true],
   villager: ['refuge', 'npcCarto', true],
   smith: ['refuge', 'npcSmith', true],
+  // Phase 7
+  hero: ['hero', 'down_idle', true],
+  archivist: ['archivist', 'idle', true],
+  bram: ['chars', 'bram', true],
+  scribe: ['refuge', 'npcScribe', true],
+  kid: ['refuge', 'npcKid', true],
+  ancient: ['secrets', 'ancientRes', false],
 };
+
+/** 5x7 pixel bubbles for emotes, drawn once into a canvas texture. */
+const EMOTES: Record<string, string[]> = {
+  '?': ['.###.', '#...#', '...#.', '..#..', '..#..', '.....', '..#..'],
+  '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
+  '…': ['.....', '.....', '.....', '.....', '.....', '.....', '#.#.#'],
+  '♪': ['..###', '..#.#', '..#..', '..#..', '###..', '###..', '.....'],
+};
+function emoteTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('emotes')) return;
+  const keys = Object.keys(EMOTES);
+  const c = document.createElement('canvas');
+  c.width = keys.length * 11;
+  c.height = 12;
+  const g = c.getContext('2d')!;
+  keys.forEach((k, i) => {
+    const x0 = i * 11;
+    g.fillStyle = '#1d1a2b';
+    g.fillRect(x0, 0, 11, 11);
+    g.fillStyle = '#f6efd8';
+    g.fillRect(x0 + 1, 1, 9, 9);
+    g.fillStyle = '#1d1a2b';
+    EMOTES[k].forEach((row, y) => [...row].forEach((ch, x) => ch === '#' && g.fillRect(x0 + 3 + x, 2 + y, 1, 1)));
+    g.fillStyle = '#f6efd8';
+    g.fillRect(x0 + 4, 10, 2, 1);
+  });
+  const tex = scene.textures.addCanvas('emotes', c)!;
+  keys.forEach((k, i) => tex.add(k, 0, i * 11, 0, 11, 12));
+}
 const MUSIC: readonly string[] = ['grove', 'crossing', 'refuge', 'expedition', 'archivist', 'theme', 'memory'];
 
 interface Actor {
@@ -109,6 +149,13 @@ export class Director {
   /** One spoken line in the dialogue box, not recorded (repeatable small talk). */
   line(line: Line): Promise<void> {
     const t: Talk = { id: 'line', lines: [line] };
+    this.chain = this.chain.then(() => this.host.story.talk(t).then(() => undefined));
+    return this.chain;
+  }
+
+  /** Pages of a diary, a letter or an inscription in the dialogue box (already translated). */
+  read(name: string, lines: string[]): Promise<void> {
+    const t: Talk = { id: 'read', lines: lines.map((text) => ({ who: 'voice', text, name })) };
     this.chain = this.chain.then(() => this.host.story.talk(t).then(() => undefined));
     return this.chain;
   }
@@ -208,6 +255,33 @@ export class Director {
     const { scene, story, audio } = this.host;
     const world = this.host.world();
     switch (st.k) {
+      case 'zoom': {
+        const cam = scene.cameras.main;
+        scene.tweens.killTweensOf(cam);
+        if (this.skipped || st.s <= 0.06) {
+          cam.setZoom(st.to);
+          return;
+        }
+        scene.tweens.add({ targets: cam, zoom: st.to, duration: st.s * 1000, ease: 'Sine.easeInOut' });
+        return this.wait(st.s);
+      }
+      case 'stage': {
+        const r = this.host.stage?.(st, this.skipped);
+        if (r && !this.skipped) return this.race(r);
+        return;
+      }
+      case 'emote': {
+        if (this.skipped) return;
+        emoteTexture(scene);
+        const a = st.id === 'hero' ? null : this.actors.get(st.id);
+        const at = a ? { x: a.img.x, y: a.img.y - a.img.height - 2 } : this.host.heroAt ? { x: this.host.heroAt().x, y: this.host.heroAt().y - 30 } : null;
+        if (!at || !scene.textures.get('emotes').has(st.icon)) return;
+        const b = scene.add.image(at.x, at.y, 'emotes', st.icon).setOrigin(0.5, 1).setDepth(200000).setScale(0.2);
+        this.bubbles.push(b);
+        scene.tweens.add({ targets: b, scale: 1, duration: 160, ease: 'Back.easeOut' });
+        scene.tweens.add({ targets: b, alpha: 0, delay: (st.s ?? 1.4) * 1000, duration: 300, onComplete: () => b.destroy() });
+        return;
+      }
       case 'wait':
         return this.wait(st.s);
       case 'cam': {
@@ -239,13 +313,20 @@ export class Director {
         return;
       case 'actor': {
         const [tex, prefix, idle] = SPRITES[st.sprite];
-        const img = scene.add.image(T(st.x), T(st.y) + 6, tex, `${prefix}0`).setOrigin(0.5, 1).setDepth(T(st.y) + 5).setFlipX(!!st.flip);
+        const single = !scene.textures.get(tex).has(`${prefix}0`);
+        const img = scene.add.image(T(st.x), T(st.y) + 6, tex, single ? prefix : `${prefix}0`).setOrigin(0.5, 1).setDepth(T(st.y) + 5).setFlipX(!!st.flip);
         if (st.ghost) {
-          img.setTint(0xc8b4ff).setAlpha(0);
+          img.setTint(st.tint ?? 0xc8b4ff).setAlpha(0);
           scene.tweens.add({ targets: img, alpha: 0.78, duration: (st.s ?? 0.5) * 1000, onComplete: () => scene.tweens.add({ targets: img, alpha: { from: 0.78, to: 0.5 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
         } else {
+          if (st.tint !== undefined) img.setTint(st.tint);
           img.setAlpha(0);
-          scene.tweens.add({ targets: img, alpha: 1, duration: (st.s ?? 0.3) * 1000 });
+          scene.tweens.add({ targets: img, alpha: st.alpha ?? 1, duration: (st.s ?? 0.3) * 1000 });
+        }
+        if (single) {
+          this.actors.get(st.id)?.img.destroy();
+          this.actors.set(st.id, { img, prefix, idle: false, posed: true });
+          return;
         }
         this.actors.get(st.id)?.img.destroy();
         this.actors.set(st.id, { img, prefix, idle, posed: false });
@@ -320,6 +401,8 @@ export class Director {
     }
   }
 
+  private bubbles: Phaser.GameObjects.Image[] = [];
+
   private animateIdle(): void {
     this.idleFrame ^= 1;
     for (const a of this.actors.values()) if (a.idle && !a.posed) a.img.setFrame(`${a.prefix}${this.idleFrame}`);
@@ -340,6 +423,12 @@ export class Director {
     story.bars(false);
     if (this.host.camTarget) scene.tweens.killTweensOf(this.host.camTarget);
     this.host.camTarget = null;
+    // Phase 7: zoom, stage effects and bubbles never outlive their scene
+    const cam = scene.cameras.main;
+    scene.tweens.killTweensOf(cam);
+    cam.setZoom(1);
+    for (const b of this.bubbles.splice(0)) b.destroy();
+    this.host.stage?.({ k: 'stage', cmd: 'reset' }, true);
   }
 
   /** The scene is going away (area change): drop everything. */

@@ -43,12 +43,32 @@ export function syncMemories(areaId: string, world: World, save: SaveData): void
 
 export function placeStory(areaId: string, world: World, save: SaveData): void {
   const lyra = lyraSpot(areaId, save);
-  if (lyra) world.addProp(new StoryNpc(T(lyra[0]), T(lyra[1]), 'lyra'));
+  if (lyra) {
+    const npc = new StoryNpc(T(lyra[0]), T(lyra[1]), 'lyra');
+    // in the Refuge she spends her time between her spot and the small crystal she watches
+    if (areaId === 'refuge') npc.route = [
+      { x: T(lyra[0]), y: T(lyra[1]), wait: 7 },
+      { x: T(28.4), y: T(21.6), wait: 5, face: 1 },
+    ];
+    world.addProp(npc);
+  }
   if (areaId === 'refuge') {
     // Orren keeps the Forge; Oda, his apprentice, works a few steps away
     for (const p of world.props) if (p instanceof Villager && p.who === 'smith') p.removed = true;
     world.addProp(new StoryNpc(T(14), T(16), 'orren'));
     world.addProp(new Villager(T(12), T(19), 'smith', 10));
+    // daily routines: Wren between the table and her map board, Ilse between the Archive and her bench
+    for (const v of world.props) {
+      if (!(v instanceof Villager)) continue;
+      if (v.who === 'carto') v.route = [
+        { x: T(37), y: T(17), wait: 6, face: 1 },
+        { x: T(34), y: T(15.2), wait: 5, face: -1 },
+      ];
+      if (v.who === 'scribe') v.route = [
+        { x: T(35.5), y: T(10.6), wait: 6, face: 1 },
+        { x: T(31), y: T(13), wait: 7, face: -1 },
+      ];
+    }
     const choice = save.story.choices.memory;
     if (choice === 'keep') world.addProp(new Keepsake(T(27), T(24), 'lantern'));
     if (choice === 'seal') world.addProp(new Keepsake(T(22), T(26), 'lectern'));

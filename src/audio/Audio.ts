@@ -487,6 +487,135 @@ export class Audio {
         this.tone('sawtooth', 50, 30, 2.2, 0.1);
         this.hiss(2.2, 0.08, 'lowpass', 600, 120, 0, 0, 1);
         break;
+      // ---------------------------------------------------------- Phase 7
+      case 'laugh':
+        // a child's laugh: three quick rising chirps
+        [0, 0.13, 0.25].forEach((w, i) => this.tone('triangle', 620 + i * 60, 900 + i * 80, 0.1, 0.05 * v, w, pan));
+        break;
+      case 'cup':
+        this.tone('sine', 2400, 2350, 0.25, 0.05 * v, 0, pan);
+        this.tone('sine', 3700, 3650, 0.15, 0.025 * v, 0.01, pan);
+        break;
+      case 'pop':
+        this.tone('sine', 300, 900, 0.09, 0.12 * v, 0, pan);
+        this.tone('square', 1200, 1600, 0.05, 0.03 * v, 0.06, pan);
+        break;
+      case 'crack':
+        this.hiss(0.35, 0.18 * v, 'highpass', 4000, 1500, 0, pan, 1);
+        this.tone('sine', 1800, 300, 0.4, 0.06 * v, 0, pan);
+        break;
+      case 'drawer':
+        this.hiss(0.3, 0.08 * v, 'bandpass', 700, 400, 0, pan, 2);
+        this.tone('square', 90, 70, 0.05, 0.05 * v, 0.28, pan);
+        break;
+      case 'stoneSlide':
+        this.hiss(1.1, 0.12 * v, 'lowpass', 500, 160, 0, pan, 1);
+        this.tone('sine', 55, 45, 1, 0.12 * v, 0, pan);
+        break;
+      case 'chime':
+        [88, 91, 95].forEach((m, i) => this.tone('sine', mtof(m), mtof(m), 0.9, 0.03 * v, i * 0.05, pan));
+        break;
+      case 'bellflower':
+        this.tone('triangle', mtof(84), mtof(84), 0.5, 0.05 * v, 0, pan);
+        this.tone('sine', mtof(91), mtof(91), 0.4, 0.03 * v, 0.02, pan);
+        break;
+      case 'acorn':
+        this.tone('square', 700, 500, 0.04, 0.05 * v, 0, pan);
+        this.tone('square', 650, 480, 0.04, 0.04 * v, 0.11, pan);
+        break;
+      case 'puff':
+        this.hiss(0.25, 0.08 * v, 'lowpass', 1200, 300, 0, pan, 1);
+        break;
+      case 'wisp':
+        [96, 100, 103].forEach((m, i) => this.tone('sine', mtof(m), mtof(m), 0.4, 0.02 * v, i * 0.08, pan));
+        break;
+      case 'snore':
+        this.hiss(0.9, 0.05 * v, 'lowpass', 300, 200, 0, pan, 4);
+        break;
+      case 'sneeze':
+        this.hiss(0.12, 0.08 * v, 'bandpass', 1500, 2500, 0, pan, 2);
+        this.hiss(0.35, 0.16 * v, 'bandpass', 2500, 500, 0.2, pan, 1);
+        break;
+      case 'birds':
+        for (let i = 0; i < 6; i++) this.hiss(0.08, 0.04 * v, 'bandpass', 1600, 900, i * 0.07, pan, 3);
+        this.tone('triangle', 2600, 3200, 0.08, 0.02 * v, 0.1, pan);
+        break;
+      case 'creak':
+        this.tone('sawtooth', 160, 120, 0.6, 0.025 * v, 0, pan);
+        break;
+      case 'hum':
+        this.tone('sine', mtof(57), mtof(57), 1.4, 0.05 * v, 0, pan);
+        this.tone('sine', mtof(64), mtof(64), 1.2, 0.03 * v, 0.1, pan);
+        break;
+      case 'tick':
+        this.tone('square', 2000, 1800, 0.02, 0.03 * v, 0, pan);
+        this.tone('square', 1700, 1500, 0.02, 0.03 * v, 0.5, pan);
+        break;
+      case 'rainStart':
+        this.rain(true);
+        break;
+    }
+  }
+
+  /** One sung note (MIDI), the way the singing crystals sound. */
+  note(midi: number, x?: number, y?: number): void {
+    if (!this.ready || this.paused) return;
+    let pan = 0;
+    if (x !== undefined && y !== undefined) pan = Math.max(-0.7, Math.min(0.7, (x - this.listener.x) / 220));
+    this.tone('sine', mtof(midi), mtof(midi), 1.6, 0.06, 0, pan);
+    this.tone('triangle', mtof(midi + 12), mtof(midi + 12), 0.9, 0.02, 0.01, pan);
+    // the game's signature: every note answers itself an octave below
+    this.tone('sine', mtof(midi - 12), mtof(midi - 12), 1.2, 0.025, 0.36, pan);
+  }
+
+  /** Short original tunes for Phase 7 events. */
+  tune(kind: 'mushrooms' | 'heart' | 'singer'): void {
+    if (!this.ready || this.paused) return;
+    if (kind === 'mushrooms') {
+      // a bouncy pentatonic dance (D major pentatonic), plucked
+      const mel = [62, 66, 69, 66, 71, 69, 66, 62, 64, 66, 69, 74, 71, 69, 66, 69];
+      mel.forEach((m, i) => {
+        this.tone('triangle', mtof(m), mtof(m), 0.18, 0.05, i * 0.18);
+        if (i % 2 === 0) this.tone('sine', mtof(m - 24), mtof(m - 24), 0.2, 0.06, i * 0.18);
+      });
+      return;
+    }
+    // the Echo motif (A D E F | E D), slow, over open fifths, with its echo voice
+    const mot = kind === 'singer' ? [69, 74, 76, 77, 76, 74, 81] : [69, 74, 76, 77, 76, 74];
+    mot.forEach((m, i) => {
+      const w = i * 0.5;
+      this.tone('sine', mtof(m), mtof(m), 1.1, 0.06, w);
+      this.tone('sine', mtof(m - 12), mtof(m - 12), 0.9, 0.025, w + 0.37);
+    });
+    if (kind === 'heart') for (const [i, ch] of [[0, [50, 57, 62]], [4, [46, 53, 58]], [8, [48, 55, 60]]] as [number, number[]][]) for (const n of ch) this.tone('triangle', mtof(n), mtof(n), 2.2, 0.03, i * 0.5);
+  }
+
+  private rainNodes: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+  /** A loop of soft rain (filtered noise) that fades in and out. */
+  rain(on: boolean): void {
+    const c = this.ctx;
+    if (!c || !this.ready) return;
+    const t = c.currentTime;
+    if (on && !this.rainNodes) {
+      const src = c.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2600;
+      bp.Q.value = 0.6;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.09, t + 1.5);
+      src.connect(bp).connect(gain).connect(this.sfxBus);
+      src.start();
+      this.rainNodes = { src, gain };
+    } else if (!on && this.rainNodes) {
+      const n = this.rainNodes;
+      this.rainNodes = null;
+      n.gain.gain.setTargetAtTime(0.0001, t, 1.2);
+      n.src.stop(t + 5);
     }
   }
 

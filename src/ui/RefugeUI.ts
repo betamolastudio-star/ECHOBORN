@@ -1,4 +1,5 @@
 import { CHALLENGES, canBuy, KEYS_NEEDED, MODES, modeAvailable, UNLOCKS, type UnlockDef } from '../game/meta.ts';
+import { bindReplays, collectionBody } from './SecretsUI.ts';
 import { ALL_MODES, type ModeId, type SaveData } from '../game/save.ts';
 import { L } from '../i18n/index.ts';
 import { allFusions, ECHOES, getFusion } from '../sim/echo/data.ts';
@@ -142,7 +143,7 @@ export function expeditionTable(ui: UI, o: TableOpts): void {
 }
 
 /** The Memory Archive: everything you have found, beaten and learned. */
-export function archive(ui: UI, save: SaveData): void {
+export function archive(ui: UI, save: SaveData, replay: ((id: string) => void) | null = null): void {
   const card = h('div', 'panel card wide archive-ui');
   const wing = save.unlocks.includes('archive');
   const tabs: [string, string][] = [
@@ -151,6 +152,8 @@ export function archive(ui: UI, save: SaveData): void {
     ['mastery', L('Mastery')],
   ];
   if (wing) tabs.push(['history', L('History')]);
+  // Phase 7: the Collection lives in the Archive
+  tabs.push(['relics', L('Lost Relics')], ['secrets', L('Secrets')], ['replays', L('Replays')]);
   let tab = 'echoes';
   const render = () => {
     const fus = allFusions();
@@ -183,6 +186,8 @@ export function archive(ui: UI, save: SaveData): void {
         const done = save.challenges.includes(c.id);
         return `<div class="m-row ${done ? 'done' : ''}"><b>${done ? '✓ ' : ''}${esc(L(c.name))}</b><small>${esc(L(c.text))}</small><span>${shardIcon}${c.shards}</span></div>`;
       }).join('')}</div>`;
+    } else if (tab === 'relics' || tab === 'secrets' || tab === 'replays') {
+      body = collectionBody(tab, save, !!replay);
     } else {
       body = save.runs.history.length
         ? `<table class="hist"><tr><th>${esc(L('Mode'))}</th><th>${esc(L('Result'))}</th><th>${esc(L('Time'))}</th><th>${shardIcon}</th></tr>${save.runs.history
@@ -202,6 +207,7 @@ export function archive(ui: UI, save: SaveData): void {
       }),
     );
     card.querySelector('[data-k=close]')!.addEventListener('click', () => ui.closeModal());
+    bindReplays(card, replay);
   };
   render();
   ui.open(card, (e) => e.code === 'Escape' && ui.closeModal());

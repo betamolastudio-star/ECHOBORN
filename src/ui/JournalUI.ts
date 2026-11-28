@@ -11,6 +11,8 @@ import { chapterProgress, mainQuest } from '../story/quests.ts';
 import { MEMORIES } from '../story/script.ts';
 import type { CharacterId } from '../story/state.ts';
 import { esc, h, type UI } from './UI.ts';
+import { relicsFound, secretsFound } from './SecretsUI.ts';
+import { COLLECTION, SECRETS } from '../secrets/data.ts';
 
 function personLine(who: CharacterId, save: SaveData): string {
   const st = save.story;
@@ -34,7 +36,7 @@ function personLine(who: CharacterId, save: SaveData): string {
 const PORTRAITS: Record<CharacterId, PortraitId> = { lyra: 'lyra', orren: 'orren', watcher: 'watcher', archivist: 'archivist' };
 const NAMES: Record<CharacterId, string> = { lyra: N('Lyra'), orren: N('Orren'), watcher: N('The Watcher'), archivist: N('The Archivist') };
 
-export function journal(ui: UI, save: SaveData, back: () => void): void {
+export function journal(ui: UI, save: SaveData, back: () => void, openCollection?: () => void): void {
   const q = mainQuest(save);
   const card = h('div', 'panel card journal');
   const people = save.story.met
@@ -54,7 +56,9 @@ export function journal(ui: UI, save: SaveData, back: () => void): void {
       </div>
       ${people ? `<div class="j-col"><h3>${esc(L('People'))}</h3><ul class="j-people">${people}</ul></div>` : ''}
     </div>
-    <div class="actions"><button class="btn" data-k="back">${esc(L('Back'))}</button></div>`;
+    <div class="j-col-sum"><span>${esc(L('Lost Relics {a}/{b}', { a: relicsFound(save), b: COLLECTION.length }))}</span><span>${esc(L('Secrets {a}/{b}', { a: secretsFound(save), b: SECRETS.length }))}</span></div>
+    <div class="actions">${openCollection ? `<button class="btn quiet" data-k="col">${esc(L('Collection'))}</button>` : ''}<button class="btn" data-k="back">${esc(L('Back'))}</button></div>`;
   ui.open(card, (e) => e.code === 'Escape' && back());
   card.querySelector('[data-k=back]')!.addEventListener('click', back);
+  card.querySelector('[data-k=col]')?.addEventListener('click', () => openCollection?.());
 }

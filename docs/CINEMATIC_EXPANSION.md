@@ -45,7 +45,7 @@ Le sette cinematiche richieste dal brief, più le scene brevi degli easter egg e
 | C3 | `scene:watcher.returns` | 10–20 s | 11,6 s | skip verificato | ✅ |
 | C4 | `scene:regret` | 20–35 s | 13,4 s + 2 battute di Orren (≈ 20 s) | il dialogo finale aspetta il giocatore; scena intera verificata in Playwright | ✅ |
 | C5 | `scene:archive.warning` | 15–25 s | 17,2 s | 20,9–21,6 s (intera) | ✅ |
-| C6 | `scene:ninth` | 25–40 s | 25 s | 42 s con la cattura dei fotogrammi (limite superiore) | ✅ |
+| C6 | `scene:ninth` | 25–40 s | 31,8 s (era 25 s prima delle due finestre) | circa 30 s reali nell'ultima sequenza di fotogrammi | ✅ |
 | C7 | `scene:remembered` | 20–35 s | 21 s | 29,4 s (intera) | ✅ |
 
 ---
@@ -130,10 +130,13 @@ Le sette cinematiche richieste dal brief, più le scene brevi degli easter egg e
   3. panoramica lenta: Lyra a Teo: «Teo! Sei di nuovo in ritardo.» (Teo `♪`);
   4. il Cuore canta (luci viola, anelli, accordi del motivo); Bram e la Capitana si avvicinano;
   5. seconda inquadratura: la collina dell'Archivio, con i custodi, cioè l'Archivio di nuovo con i suoi lettori;
-  6. **lo schermo si incrina** (linee bianche, suono di cancellazione, tremolio): le figure svaniscono, la luce dorata si spegne in un flash viola;
-  7. ritorno nella camera e la frase: ***"The ninth was never lost. It was never allowed to exist."***
+  6. *(seconda ondata)* due **finestre di memoria** su luoghi conosciuti, completamente diversi:
+     - **la Crossing intera**: il vuoto torna fiume sotto i ponti, con la gente che attraversa (*«Sette ponti sul fiume, e nessuno che cade.»*);
+     - **Hollowmere viva**: la piazza in rovina della Grove con le case, le lanterne accese, i bambini e un custode;
+  7. **lo schermo si incrina** (linee bianche, suono di cancellazione, tremolio): le figure svaniscono, la luce dorata si spegne in un flash viola;
+  8. ritorno nella camera e la frase: ***"The ninth was never lost. It was never allowed to exist."***
 - **Esito**: Lost Relic unica *The Ninth Chord*, sciarpa *Ninth*, mistero *The Ninth Echo* nell'Archivio, scoperta nel Diario.
-- **Limite onesto**: il «mondo alternativo» è il Rifugio trasformato (luce, persone, Cuore, abitanti assenti), non altre aree ricostruite. È la scelta che rende la scena possibile in-engine senza video.
+- **Limite onesto**: il «mondo alternativo» è il Rifugio trasformato (luce, persone, Cuore, abitanti assenti), più due finestre circolari sulla Crossing e sulla Grove. Le altre aree non vengono ricostruite a schermo intero: è la scelta che rende la scena possibile in-engine senza video.
 - **Verifica**: Playwright con indizi da fixture (apertura del sigillo, ingresso a piedi, visione, ricompense, nessuna ripetizione al ricaricamento); fotogramma controllato a vista.
 
 ## C7 — A World Remembered

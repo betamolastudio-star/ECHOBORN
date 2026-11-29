@@ -598,6 +598,12 @@ SCENES['scene:ninth'] = {
     { k: 'actor', id: 'k3', sprite: 'keeper', x: 38.6, y: 10.4, s: 0.3, flip: true },
     { k: 'cam', x: 36, y: 11, s: 3.2 },
     { k: 'wait', s: 1.8 },
+    // the places you know, whole: the Crossing over a river, Hollowmere with its lanterns lit
+    { k: 'stage', cmd: 'vista', v: 10 },
+    { k: 'wait', s: 3.4 },
+    { k: 'stage', cmd: 'vista', v: 11 },
+    { k: 'wait', s: 3.4 },
+    { k: 'stage', cmd: 'vistaOff' },
     { k: 'cam', x: 28, y: 19, s: 2.4 },
     { k: 'stage', cmd: 'shatter' },
     { k: 'sfx', id: 'erasure' },

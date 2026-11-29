@@ -62,6 +62,8 @@ export interface VistaInfo {
   sprites: { frame: string; tex?: string; at: [number, number]; glow?: number }[];
   title: string;
   sub: string;
+  /** The place as it would be without the Fracture: the void under the bridges is a river again. */
+  whole?: boolean;
 }
 
 export class SecretsView {
@@ -788,7 +790,7 @@ export class SecretsView {
     this.vista = null;
     if (!info) return;
     const s = this.k.scene;
-    const key = `vista_${info.area}_${info.at.join('_')}_${info.sprites.map((p) => `${p.frame}${p.glow ?? ''}`).join('-')}`;
+    const key = `vista_${info.area}_${info.at.join('_')}_${info.whole ? 'whole_' : ''}${info.sprites.map((p) => `${p.frame}${p.glow ?? ''}`).join('-')}`;
     if (!s.textures.exists(key)) s.textures.addCanvas(key, bakeVista(s, info));
     const cam = s.cameras.main;
     const c = s.add.container(cam.width * 0.5, cam.height * 0.46).setScrollFactor(0).setDepth(D_TOP + 30).setAlpha(0);
@@ -885,7 +887,7 @@ function bakeVista(scene: Phaser.Scene, info: VistaInfo): HTMLCanvasElement {
   const rows = info.area === 'grove' ? buildGroveRows() : buildCrossingRows();
   const x0 = Math.max(0, Math.round(info.at[0] - W / 2));
   const y0 = Math.max(0, Math.round(info.at[1] - H / 2));
-  const crop = rows.slice(y0, y0 + H).map((r) => r.slice(x0, x0 + W));
+  const crop = rows.slice(y0, y0 + H).map((r) => r.slice(x0, x0 + W)).map((r) => (info.whole ? r.replace(/v/g, '~') : r));
   // props and spawns are painted as their ground; the crop is a tiny map of its own
   const cropMap = new TileMap(crop);
   const ground = paintGround(cropMap);

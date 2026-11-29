@@ -307,10 +307,10 @@ Il tempo speso a cercare qualcosa di introvabile non conta come coinvolgimento.
 ## 21. Build giocabile
 - `npm run build` produce `dist/`, verificata servendola con `vite preview` e giocandola con Playwright.
 - `npm run preview` per giocarla in locale.
-- Pacchetto di upload **rigenerato dopo la seconda ondata**: `release/ECHOBORN-CrazyGames.zip`, 569.925 byte (circa 557 KB), 8 file, 1,94 MB estratti, `index.html` alla radice, nessun percorso assoluto. `tools/release.mjs` ha servito la build estratta come sito statico: avvio senza errori e senza richieste fallite (screenshot `release/smoke-extracted-build.png`).
+- Pacchetto di upload **rigenerato dopo la seconda ondata**: `release/ECHOBORN-CrazyGames.zip`, 570.319 byte (circa 557 KB), 8 file, 1,94 MB estratti, `index.html` alla radice, nessun percorso assoluto. `tools/release.mjs` ha servito la build estratta come sito statico: avvio senza errori e senza richieste fallite (screenshot `release/smoke-extracted-build.png`).
 
 ## 22. Problemi aperti e non fatto (dichiarati)
-> **Aggiornamento (seconda ondata, sezione 23)**: i punti 2, 3, 4 e 9 sono chiusi. Restano aperti gli altri.
+> **Aggiornamento (seconda ondata, sezione 23)**: i punti 2, 3, 4, 5 e 9 sono chiusi. Restano aperti gli altri.
 
 1. **Nessun playtest umano**: non si sa ancora se i segreti si trovano, se gli indizi si capiscono, se il laboratorio è "estremamente difficile" o solo invisibile.
 2. **Segreti ambientali sotto l'obiettivo**: 15 contro 20–25 (sezione 20).
@@ -367,6 +367,12 @@ Chiude tre lacune dichiarate nella sezione 22: segreti ambientali sotto l'obiett
 **Regressioni**:
 - Fase 5 **12/12**: i 4 scenari prima non verificati passano con attese basate sulle condizioni, e il colpo touch con una scadenza adatta a un telefono lento;
 - Fase 6 **11/11**;
-- zip di upload **rigenerato**: 569.925 byte, avvio da estratto senza errori.
+- zip di upload **rigenerato**: 570.319 byte, avvio da estratto senza errori.
 
-**Restano aperti**: playtest umani, musica in bozza, materiali dello store, nessun test su hardware reale (né Safari/iOS, né anteprima del portale), la visione del Nono Eco che trasforma solo il Rifugio.
+**La visione del Nono Eco** (C6) mostra ora anche due luoghi conosciuti, completamente diversi: la Crossing intera, con il fiume sotto i ponti, e Hollowmere viva. Sono finestre di memoria come quelle di C7, verificate in sequenza di fotogrammi. La scena dura 31,8 s, dentro i 25–40 richiesti.
+
+**Restano aperti**:
+- playtest umani;
+- musica in bozza;
+- video dello store: vanno rigirati su hardware vero a 60 FPS, perché qui il rendering software li renderebbe scattosi. Le copertine, composte in codice, restano valide;
+- nessun test su hardware reale (né Safari/iOS, né anteprima del portale).

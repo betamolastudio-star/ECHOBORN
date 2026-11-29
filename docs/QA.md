@@ -52,7 +52,7 @@ Una sonda (`tools/dbg-bells.mjs`) ha confermato che fumetti e campane funzionano
 
 **Regressione della Fase 6** (`tools/e2e-story.mjs`): **11/11**, 0 errori.
 
-**Pacchetto di upload rigenerato**: 569.925 byte, 8 file, 1,94 MB estratti. L'avvio da estratto non dà errori né richieste fallite.
+**Pacchetto di upload rigenerato**: 570.319 byte, 8 file, 1,94 MB estratti. L'avvio da estratto non dà errori né richieste fallite.
 
 
 ## Test logici: 144/144

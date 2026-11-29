@@ -1204,4 +1204,8 @@ export const IT: Readonly<Record<string, string>> = {
   "I like things that are still being made. Most of the best things are.": "Mi piacciono le cose ancora in costruzione. Le migliori lo sono quasi tutte.",
   "The Eight Voices": "Le Otto Voci",
   "Everyone Home": "Tutti a Casa",
+  "The Crossing, whole": "La Crossing, intera",
+  "Seven bridges over the river, and nobody falling.": "Sette ponti sul fiume, e nessuno che cade.",
+  "Hollowmere": "Hollowmere",
+  "The village under the Grove, its lanterns lit.": "Il villaggio sotto la Grove, con le lanterne accese.",
 };

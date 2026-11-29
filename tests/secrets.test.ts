@@ -670,6 +670,15 @@ test('the Stilled Stones: out of reach while the Rootbound stands; its fall sett
   assert.ok(reach(again.world, again.start, false).has('14,42'));
 });
 
+test('the Ninth Echo vision shows places you know, whole: the Crossing over a river, Hollowmere alive', () => {
+  const steps = SCENES['scene:ninth'].steps;
+  const vistas = steps.flatMap((s) => (s.k === 'stage' && s.cmd === 'vista' ? [s.v] : []));
+  assert.deepEqual(vistas, [10, 11]);
+  const off = steps.findIndex((s) => s.k === 'stage' && s.cmd === 'vistaOff');
+  const shatter = steps.findIndex((s) => s.k === 'stage' && s.cmd === 'shatter');
+  assert.ok(off > 0 && off < shatter, 'the windows close before the vision breaks');
+});
+
 test('after the Knight the Crossing quiets down: no motes, a warm light in the walled door', () => {
   const loose = decorFor('crossing', save());
   const calm = decorFor('crossing', save({ bosses: ['knight'] }));

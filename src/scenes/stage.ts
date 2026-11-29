@@ -38,6 +38,38 @@ const heartBefore = new WeakMap<WorldRenderer, number>();
 
 /** The three places "A World Remembered" shows, each with what the player changed there. */
 export function vistaInfo(i: number, s: SaveData): VistaInfo {
+  // the Ninth Echo's vision (C6): places you know, as they would be if the Fracture had never happened
+  if (i === 10)
+    return {
+      area: 'crossing',
+      at: [32, 41],
+      whole: true,
+      sprites: [
+        { frame: 'npcCarto0', tex: 'refuge', at: [32, 38.6] },
+        { frame: 'npcKid0', tex: 'refuge', at: [31.6, 40.2] },
+        { frame: 'keeper0', tex: 'chars', at: [34.6, 43] },
+        { frame: 'npcScribe0', tex: 'refuge', at: [28.4, 43.4] },
+        { frame: 'oldLanternOn', at: [30.2, 42.4], glow: 0xffc070 },
+      ],
+      title: N('The Crossing, whole'),
+      sub: N('Seven bridges over the river, and nobody falling.'),
+    };
+  if (i === 11)
+    return {
+      area: 'grove',
+      at: [44, 8],
+      sprites: [
+        { frame: 'cottageA', tex: 'refuge', at: [39.6, 6.4] },
+        { frame: 'cottageB', tex: 'refuge', at: [48.6, 6.6] },
+        { frame: 'oldLanternOn', at: [41, 6.2], glow: 0xffc070 },
+        { frame: 'oldLanternOn', at: [47, 6.2], glow: 0xffc070 },
+        { frame: 'child0', tex: 'chars', at: [43, 9.6] },
+        { frame: 'npcKid0', tex: 'refuge', at: [45.4, 9.2] },
+        { frame: 'keeper0', tex: 'chars', at: [44.2, 7.2] },
+      ],
+      title: N('Hollowmere'),
+      sub: N('The village under the Grove, its lanterns lit.'),
+    };
   if (i === 0) {
     const lit = hasFlag(s, 'tree.lit');
     return {

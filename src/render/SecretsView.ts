@@ -254,6 +254,10 @@ export class SecretsView {
       return true;
     }
     if (p instanceof RelicProp) {
+      if (this.altWorld) {
+        for (const o of v) o.setVisible(false);
+        return true;
+      }
       const bob = Math.sin(t * 3 + p.id) * 2;
       v[0].setPosition(p.x, p.y - 6 + bob);
       v[1].setPosition(p.x, p.y - 6 + bob).setAlpha(0.45 + Math.sin(t * 4) * 0.12);
@@ -641,7 +645,8 @@ export class SecretsView {
     if (!on) return;
     const s = this.k.scene;
     const key = s.textures.exists('hero_scarf_faded') ? 'hero_scarf_faded' : 'hero';
-    this.reflection = s.add.image(mirror.x, mirror.y + 6, key, 'down_idle0').setOrigin(0.5, 1).setDepth(mirror.y + 12).setAlpha(0).setScale(0.8).setTint(0xd8e8f0);
+    // small enough to stay inside the glass of the mirror
+    this.reflection = s.add.image(mirror.x, mirror.y + 7, key, 'down_idle0').setOrigin(0.5, 1).setDepth(mirror.y + 12).setAlpha(0).setScale(0.68).setTint(0xd8e8f0);
     this.reflectionGlow = s.add.image(mirror.x, mirror.y - 4, 'fx', 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xa98cff).setScale(0.35).setDepth(mirror.y + 13).setAlpha(0);
     s.tweens.add({ targets: this.reflection, alpha: 0.85, duration: 700 });
     this.reflectT = 0;

@@ -148,8 +148,10 @@ if (want('rain')) {
   const save = baseSave({ story: { seen: ['scene:prologue', 'scene:wake', 'scene:lyra', 'scene:watcher.gap', 'talk:lyra.hollow'], met: ['lyra'] } });
   const { ctx, page } = await open('area=grove&at=46,34', save);
   await page.waitForTimeout(1200);
-  await hold(page, 'KeyD', 900);
+  // walk east until the scene starts (the game slows down with the frame rate)
+  await page.keyboard.down('KeyD');
   const started = await waitCine(page, 15000);
+  await page.keyboard.up('KeyD');
   const t0 = Date.now();
   await page.waitForTimeout(5200);
   await page.screenshot({ path: `${out}/rain-frozen.png` });

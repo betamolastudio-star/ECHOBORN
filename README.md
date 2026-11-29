@@ -13,6 +13,17 @@ Il cuore del gioco è **Echo Forging**: si raccolgono *comportamenti* di creatur
 - un Diario;
 - un leitmotiv che attraversa la colonna sonora (bozze sintetizzate in WebAudio).
 
+**Fase 7: *Secrets of the Fracture*.** Il mondo si scopre anche osservandolo. Nel gioco ci sono:
+- **22 segreti**: 15 segreti ambientali, 6 easter egg originali e il grande mistero facoltativo del **Nono Eco**. Si risolvono osservando gli indizi e usando gli Echi in modo creativo: Brace sulle lanterne, Impulso sui funghi, Richiamo sugli ingranaggi, Ancora su un riflesso, Orbita sulle lampade, Balzo nelle fessure;
+- **13 Lost Relics** collezionabili e **3 catene di misteri** tra le aree;
+- **7 nuove cinematiche** in-engine, saltabili e rivedibili dall'Archivio;
+- **8 nuove Echo Memories**;
+- **14 micro-eventi** con seed riproducibile;
+- routine quotidiane nel Rifugio e cambiamenti persistenti del mondo;
+- la sezione **Collezione** nel Memory Archive.
+
+Dettagli in [docs/PHASE7_REPORT.md](docs/PHASE7_REPORT.md) e [docs/WORLD_SECRETS.md](docs/WORLD_SECRETS.md).
+
 Canone in [docs/STORY_BIBLE.md](docs/STORY_BIBLE.md), resoconto in [docs/PHASE6_REPORT.md](docs/PHASE6_REPORT.md). La release candidate CrazyGames della Fase 5 resta descritta in [docs/PHASE5_REPORT.md](docs/PHASE5_REPORT.md).
 
 Contenuto:
@@ -72,6 +83,12 @@ node tools/probe.mjs http://127.0.0.1:4173/ test-results rootbound # sonda su un
 node tools/layouts.mjs http://127.0.0.1:4173/ test-results         # screenshot alle misure CrazyGames
 node tools/codexshot.mjs http://127.0.0.1:4173/ test-results       # Codex su iframe piccoli e touch
 node tools/uishot.mjs "<url>" out.png 1216 684 KeyE                # screenshot di una finestra dopo dei tasti
+node tools/e2e-secrets.mjs http://127.0.0.1:4180/ test-results/s  # Fase 7: segreti, reliquie, cinematiche, repliche, passaggi d'area
+node tools/secretshot.mjs http://127.0.0.1:4181/ test-results/sec   # screenshot di tutti i luoghi segreti
+BASE=http://127.0.0.1:4180/ node tools/filmstrip.mjs "area=grove&at=48,34" scene:rain 9 2000  # fotogrammi di una scena
+node tools/perf-compare.mjs <urlA> <urlB>                           # FPS e oggetti negli stessi punti su due build
+node tools/mapdump.ts grove|crossing|refuge                         # mappa in ASCII con coordinate
+node tools/phase7-stats.ts                                          # conteggi e durate di progetto delle scene
 node tools/i18n-keys.ts --missing                                   # stringhe senza traduzione italiana
 node tools/fusion-table.ts                                          # rigenera la tabella delle 56 fusioni
 node tools/fusion-audit.ts                                          # efficienza delle 56 fusioni, segnala le anomale
@@ -92,14 +109,15 @@ node tools/video.mjs http://127.0.0.1:4173/ landscape release/videos # video 16:
 | `src/sim/echo/` | Echo Forging: dati degli Echi e delle 56 fusioni, registri di vettori, risposte e override, primitive componibili, registratore temporale |
 | `src/world/` | Aree: incontri condivisi (`area.ts`), Grove, Crossing, Rifugio (`refuge.ts`), Stacks (`stacks.ts`) |
 | `src/world/expedition/` | Stanze disegnate a mano (`rooms.ts`), generatore con seed (`gen.ts`), piano della spedizione (`plan.ts`), area e stato della run (`expedition.ts`) |
-| `src/game/` | Salvataggio versionato (v4, con migrazioni) e regole della progressione permanente (`meta.ts`) |
+| `src/game/` | Salvataggio versionato (v5, con migrazioni) e regole della progressione permanente (`meta.ts`) |
+| `src/secrets/` | Fase 7, senza Phaser. Contiene: segreti, Lost Relics e catene come dati (`data.ts`); posizioni, decorazioni e micro-eventi (`layout.ts`); piazzamento idempotente (`place.ts`); il motore che decide cosa significa ogni interazione (`engine.ts`); lo stato nel salvataggio (`state.ts`) |
 | `src/story/` | Capitolo Uno come dati: dialoghi, scene, Echo Memories (`script.ts`), stato della storia nel salvataggio (`state.ts`), obiettivo principale (`quests.ts`), posizionamento nelle aree (`place.ts`). Senza Phaser |
 | `src/i18n/` | Localizzazione in stile gettext (`L()`/`N()`) con il catalogo italiano |
 | `src/art/` | Tutta la pixel art, generata a runtime (nessun file immagine), inclusi il Rifugio e l'Archivist |
 | `src/render/` | Ponte simulazione → Phaser: sprite interpolati, profondità 2.5D, preavvisi, residui, effetti, atmosfera |
 | `src/audio/` | Effetti e musica sintetizzati in WebAudio: temi di Grove, Crossing, Rifugio, spedizione e Archivist, con strati di combattimento e boss |
 | `src/ui/` | Interfaccia DOM: HUD, Codex, finestre del Rifugio (`RefugeUI.ts`), finestre della run (`RunUI.ts`), dialoghi e sottotitoli (`StoryUI.ts`), Diario (`JournalUI.ts`), impostazioni, touch |
-| `src/scenes/` | `BootScene` (arte a runtime, prologo per una partita nuova), `GameScene` (un'area per volta), `Director` (scene narrative), `PrologueScene` (chunk separato) |
+| `src/scenes/` | `BootScene` (arte a runtime, prologo per una partita nuova), `GameScene` (un'area per volta), `Director` (scene narrative), `PrologueScene` (chunk separato), `ReplayScene` (repliche dall'Archivio), `stage.ts` (effetti di scena della Fase 7) |
 | `src/platform/` | Adapter CrazyGames SDK v3, persistenza astratta, telemetria locale di sviluppo |
 
 Documenti:
@@ -114,6 +132,9 @@ Documenti:
 - [docs/STORY_BIBLE.md](docs/STORY_BIBLE.md), [docs/NARRATIVE_FLOW.md](docs/NARRATIVE_FLOW.md): canone e percorso del Capitolo Uno.
 - [docs/CINEMATIC_SYSTEM.md](docs/CINEMATIC_SYSTEM.md): scene dichiarative, dialoghi, Echo Memories.
 - [docs/SOUNDTRACK_PLAN.md](docs/SOUNDTRACK_PLAN.md): leitmotiv, cue sheet, specifiche per un compositore.
+- [docs/PHASE7_REPORT.md](docs/PHASE7_REPORT.md): resoconto della Fase 7.
+- [docs/WORLD_SECRETS.md](docs/WORLD_SECRETS.md), [docs/EASTER_EGGS.md](docs/EASTER_EGGS.md), [docs/LOST_RELICS.md](docs/LOST_RELICS.md): registri dei segreti, degli easter egg e delle reliquie.
+- [docs/CINEMATIC_EXPANSION.md](docs/CINEMATIC_EXPANSION.md): le sette cinematiche nuove.
 
 ## Licenze
 Codice, grafica, musica ed effetti sonori sono originali di questo progetto. Font: Pixelify Sans (SIL OFL 1.1), licenza in `public/licenses/`.

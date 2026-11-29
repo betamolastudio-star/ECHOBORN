@@ -86,6 +86,33 @@ JSON.parse(localStorage['echoborn.save.v1']).story   // scene viste, memorie, sc
 
 **Da misurare**: durata totale fino alla fine del capitolo (obiettivo di progetto: 30–45 minuti), con media e mediana.
 
+## Esplorazione e segreti: protocollo (Fase 7)
+Serve a capire se i nuovi dettagli fanno davvero venire voglia di esplorare. Le regole:
+- **Nessun risultato viene inventato.**
+- **Il tempo passato a cercare un oggetto introvabile non conta come coinvolgimento.**
+
+**Preparazione**
+- Partita nuova, oppure un salvataggio subito dopo il Cavaliere per chi ha già giocato il capitolo.
+- Nessun suggerimento sui segreti: si dice solo «gioca come vuoi».
+- Telemetria di sviluppo attiva (`?debug=1`). Il riepilogo di fine sessione ha già le tappe `firstSecret`, `firstRelic`, `firstEgg`, `ninthEcho` e `firstReplay`.
+
+**Cosa annotare, per ogni tester**
+| Domanda | Come si misura |
+|---|---|
+| Quanti segreti trova da solo? | `save.world.secrets` a fine sessione, contando solo quelli trovati senza aiuto |
+| Quali indizi capisce? | Per ogni segreto trovato: «come hai capito che c'era qualcosa?», risposta testuale. Per quelli visti e lasciati: «cosa pensavi che fosse?» |
+| Quali enigmi frustrano? | Più di 3 tentativi sbagliati di fila (pietre, funghi, bracieri, organo), oppure più di 2 minuti fermo vicino a un indizio senza risolverlo, oppure abbandono dichiarato |
+| Quanto tempo esplora? | Tempo fuori dal sentiero principale: dagli spostamenti nelle aree segrete annotati dall'osservatore, non dal tempo totale |
+| Torna nelle aree precedenti? | Ritorni volontari nella Grove o nella Crossing dopo averle lasciate (`save.world.visits`). Cercare il perché: lo Stagno Silenzioso e il Ponte Spezzato richiedono Echi presi più avanti |
+| Guarda le cinematiche facoltative? | Per pioggia, cena, Osservatore, rimpianto, visione e mondo ricordato: guardata tutta, saltata (dopo quanti secondi) o rivista dall'Archivio |
+| Il Nono Eco interessa? | Quanti indizi raccoglie, se apre il Sigillo, e cosa risponde a «cosa pensi sia il nono eco?» |
+| Cosa ricorda? | A 24 ore: «raccontami una cosa che hai scoperto». Va bene qualsiasi risposta: conta se ne ricorda almeno una, e quale |
+
+**Segnali d'allarme da correggere subito**
+- Un segreto che nessuno trova in 5 sessioni: l'indizio va reso più visibile, non la soluzione più facile.
+- Un segreto trovato da tutti in un minuto: non è un segreto, è il percorso.
+- Qualcuno che scambia un oggetto decorativo per un enigma e ci perde più di 2 minuti: va reso meno ambiguo.
+
 ## Risultati
 *Nessuno ancora: da compilare dopo i playtest reali.*
 

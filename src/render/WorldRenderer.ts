@@ -605,7 +605,7 @@ export class WorldRenderer {
   private updatePropView(p: Prop, v: Phaser.GameObjects.Image[]): void {
     if (this.secrets.updateView(p, v)) return;
     // the world that never broke (the Ninth Echo): the people of today are not there
-    if (p instanceof Villager || p instanceof StoryNpc) for (const o of v) o.setVisible(!this.secrets.alt);
+    if (p instanceof Villager || p instanceof StoryNpc || p instanceof MemoryEcho || p instanceof Keepsake) for (const o of v) o.setVisible(!this.secrets.alt);
     if (p instanceof Bramble && p.burning >= 0) {
       const k = p.burning / 0.6;
       v[0].setTint(Math.floor(this.time * 20) % 2 ? 0xffa060 : 0xff6040).setScale(1, 1 - k * 0.7).setAlpha(1 - k * 0.5);

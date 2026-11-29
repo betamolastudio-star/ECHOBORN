@@ -1,4 +1,81 @@
-# QA — Fase 6 (*The Forgotten Futures*: storia e cinematiche)
+# QA — Fase 7 (*Secrets of the Fracture*: segreti, reliquie, cinematiche)
+
+Date: 2026-11-28 / 29. Branch `phase-7`, partito dal tag `phase-6-done`.
+- **Build di produzione**: servita con `vite preview` sulla porta 4180.
+- **Confronti**: build della Fase 6 sulla porta 4182, da un worktree separato.
+- **Browser**: Chrome headless con rendering software. In questo ambiente il gioco gira a 5-12 FPS secondo il carico della macchina, e a frame rate basso la simulazione rallenta (comportamento preesistente, uguale nella Fase 6).
+
+## Test logici: 144/144
+I 122 della Fase 6, più 22 in `tests/secrets.test.ts`:
+- salvataggio v5: migrazione da v4 e dati ostili scartati campo per campo;
+- integrità dei dati: id unici, catene che puntano a cose reali, conteggi sugli obiettivi, testi sotto i 160 caratteri;
+- **raggiungibilità**: una visita in ampiezza sulla mappa vera di ogni area verifica che ogni oggetto, reliquia e memoria sia raggiungibile a puzzle risolto, e che i luoghi nascosti **non** lo siano prima (anche con e senza Balzo);
+- percorsi completi dall'indizio alla ricompensa per i segreti, compresi il Nono Eco su tre aree e le catene;
+- regressioni della revisione del codice:
+  - lanterna e cassetto rigiocabili;
+  - memorie interrotte riconciliate al caricamento, senza pagare due volte;
+  - Ancora che attraversa gli oggetti;
+  - stati visivi ripristinati;
+- determinismo delle decorazioni.
+
+Italiano: **1095/1095** stringhe (`node tools/i18n-keys.ts`).
+
+## Playwright della Fase 7: `tools/e2e-secrets.mjs`
+| Scenario | Come | Esito |
+|---|---|---|
+| L'Albero Cavo | **input reali**: camminare nella fessura, E sul diario e lettura con Invio, Brace mirata col mouse sulla lanterna, memoria saltata con Esc, E sulla reliquia, ricarica della pagina | ✅ |
+| C1 *The Memory of Rain* | a piedi nella zona, guardata intera | ✅ (21,2 s; controllo restituito, zoom 1, la pioggia smette) |
+| C3 *The Watcher Returns* | a piedi sul belvedere (ponte già trattenuto), skip immediato | ✅ |
+| Il Nono Eco | indizi da fixture; apertura del sigillo, ingresso a piedi, E sul Risonatore, visione, ricompense, ricarica | ✅ |
+| Replica dall'Archivio | E sull'Archivio, scheda *Replays*, *Watch*, Esc | ✅ (salvataggio identico prima e dopo) |
+| C5 *The Archivist's Warning* | primo ingresso nelle Stacks | ✅ (20,9 s) |
+| C7 *A World Remembered* | ingresso nel Rifugio dopo il finale con 10 memorie | ✅ (nessun residuo) |
+| C4 *Orren's Regret* | E sulla scrivania dopo la confessione, dialogo letto con Invio | ✅ (reliquia; musica del Rifugio ripristinata) |
+| C2 *The Last Dinner* | E sul cristallo della tavola | ✅ (reliquia, segreto) |
+| Easter egg | eventi d'Impulso da fixture sui funghi; i tre oggetti del guardiano | ✅ (sciarpa *Mossback*) |
+| Collezione | Pausa, Diario, *Collection*, schede in italiano a 800×450 | ✅ (sta nello schermo) |
+| Passaggio d'area | Grove → Crossing → Rifugio camminando | ✅ |
+
+**Risultato finale sulla build definitiva**: **12/12**, 0 errori di console. Nel giro completo 11/12: la pioggia non partiva perché a 5-6 FPS il test camminava troppo poco per entrare nella zona. Con il test che cammina finché la scena parte, C1 passa (29,2 s). Nei tre giri precedenti, con la macchina più veloce, lo stesso scenario passava già.
+
+## Regressione
+- **Fase 6** (`tools/e2e-story.mjs`): **11/11**. Lo scenario dell'Archivio ora cammina fino all'arena dopo la nuova cinematica C5.
+- **Fase 5** (`tools/e2e-p5.mjs`): dipende dal frame rate della macchina.
+  - Con la macchina più veloce: 10/12. I 2 fallimenti erano il bug dei passaggi d'area, corretto (sotto).
+  - Con la macchina più lenta: 8/12. La build della **Fase 6**, nelle stesse condizioni, fa 7/12 con gli stessi fallimenti (morte e respawn, seconda possibilità, risultati, "Set out again"): i tempi d'attesa dei test non bastano a 5-6 FPS.
+  - **Questi quattro scenari non sono verificati oggi in nessuna delle due build.**
+
+## Verifiche visive (controllate a vista)
+- `tools/secretshot.mjs`: circa 30 luoghi nuovi nelle tre aree (vuoti e risolti).
+- `tools/filmstrip.mjs`: fotogrammi in sequenza di pioggia, Cena, Rimpianto, Nono Eco, *A World Remembered*, Riflesso, Ricordo Sbagliato, il Cuore che canta, l'Orologio, la Panoramica.
+- La Collezione e il Diario in italiano a 800×450.
+
+Gli errori trovati così sono elencati in [PHASE7_REPORT.md](PHASE7_REPORT.md), sezione 18. Tra questi:
+- funghi coperti dagli alberi;
+- la Camera Dimenticata visibile da fuori;
+- didascalie sopra le finestre di memoria;
+- la famiglia della Cena poco leggibile;
+- il riflesso fuori dalla cornice.
+
+## Performance
+`tools/perf-compare.mjs`: stessi punti, stessa macchina, build della Fase 6 e della Fase 7. Frame rate uguale entro il rumore; oggetti visibili ridotti dal culling. Tabella in [PHASE7_REPORT.md](PHASE7_REPORT.md), sezione 15.
+
+## Revisione del codice
+Skill **code-review**, livello high, `phase-6-done..HEAD`: 7 segnalazioni (3 importanti e 4 minori), **tutte corrette** e coperte da test dove possibile.
+
+Durante i test Playwright è emerso inoltre un **bug grave della Fase 7**: la pulizia della scena azzerava lo zoom di una camera già distrutta, e un passaggio d'area poteva bloccare il gioco. Corretto e coperto da uno scenario nuovo.
+
+## Checklist per i tester (esplorazione)
+Il protocollo è in [PLAYTEST_RESULTS.md](PLAYTEST_RESULTS.md), sezione *Esplorazione e segreti*. In breve:
+- **non** dire nulla dei segreti;
+- annotare quali indizi vengono capiti;
+- annotare dove ci si blocca per più di 2 minuti;
+- annotare quali cinematiche vengono saltate;
+- annotare cosa si ricorda il giorno dopo.
+
+---
+
+# Storico: Fase 6 (*The Forgotten Futures*: storia e cinematiche)
 
 Data: 2026-11-23. Branch `phase-6`, partito dal tag `phase-5-done`. Build di produzione su `vite preview` (porta 4180), Chrome headless con rendering software.
 

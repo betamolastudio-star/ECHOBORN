@@ -1,4 +1,29 @@
-# CrazyGames — conformità e materiali (aggiornato alla Fase 6)
+# CrazyGames — conformità e materiali (aggiornato alla Fase 7)
+
+## Fase 7: segreti, reliquie, cinematiche facoltative
+Documentazione ufficiale riletta il **2026-11-28**. Pagine lette, tutte raggiungibili, compresa la pagina indice:
+- `requirements/technical`, `requirements/gameplay`, `requirements/ads`;
+- `sdk/game`;
+- `docs.crazygames.com/`.
+
+Cosa conta per questa fase (citazioni dalla documentazione):
+- **Download iniziale**: "≤ 50MB", "≤ 20MB" per la homepage mobile. Con l'SDK si misura fino al primo `gameplayStart`.
+- **`gameplayStop`**: "on every game break (entering a menu, ending level, pausing the game, ...)". Niente alla perdita di focus. Le cinematiche **non sono citate**.
+- **`happytime`**: "There is no need to call this when a level is completed, or an item is obtained"; "Use this feature sparingly".
+- **Basic Launch**: "Ads are not allowed in Basic Launch".
+- **Novità dalla pagina indice**: il CTR si misura per i Basic Launch avviati dal 23/11/2026; un Basic Launch dura almeno 7 giorni e 500 partite, al massimo 21 giorni.
+
+| Tema | Scelta nella Fase 7 |
+|---|---|
+| Peso | Bundle principale **1,84 MB** (circa 530 KB gzip), era 1,65 MB. Il prologo resta un chunk separato di 6,7 KB. Nessun file audio o immagine: tutta l'arte nuova è generata in codice all'avvio |
+| Primo minuto e caricamento | Invariati: una partita nuova parte nella Grove. I segreti non aggiungono schermate, menu o passaggi prima del primo `gameplayStart` |
+| Cinematiche facoltative | Nessuna parte durante un combattimento: la scena aspetta la fine dello scontro. Sono trattate come pausa (`gameplayStop`/`gameplayStart`) come quelle della Fase 6, ed è sempre una nostra deduzione dalla regola "every game break". Tutte si saltano con Esc o con il pulsante Skip, anche al tocco |
+| Repliche dall'Archivio | Una scena rivista dall'Archivio è una pausa del gioco (`gameplayStop`), avviata dal giocatore |
+| `happytime` | **Non** viene chiamato per reliquie, segreti o easter egg: sono "item obtained". Restano i momenti della Fase 4 (prima fusione, boss, conca, spedizione) |
+| Pubblicità | Nessuna. Il Basic Launch resta senza monetizzazione |
+| Mobile | Ogni interazione nuova usa il pulsante "interagisci" già esistente. Gli enigmi a sequenza (pietre, organo) si fanno toccando un oggetto alla volta. Nessun enigma richiede l'audio: ogni nota ha tacche e colori |
+| Salvataggi | v5, con migrazione da v4 testata. Il campo `world` pesa poche centinaia di byte, molto sotto il limite di 1 MB del Data Module |
+| Da osservare dopo il lancio | Quanti giocatori trovano almeno un segreto e se le cinematiche facoltative vengono saltate. Il CTR non dipende da questa fase, ma copertine e video non mostrano ancora i segreti |
 
 ## Fase 6: storia e cinematiche
 Documentazione SDK e requisiti tecnici riletti il **2026-11-23**:
@@ -59,8 +84,8 @@ La pagina indice `docs.crazygames.com/` non era raggiungibile (errore DNS); le a
 ## Stato dei requisiti tecnici
 | Requisito | Stato |
 |---|---|
-| Download iniziale ≤ 20 MB (homepage mobile), ≤ 50 MB in generale | ✅ 1,64 MB in totale (JS 1,59 MB, 448 KB gzip); zip 472 KB |
-| ≤ 1.500 file, ≤ 250 MB | ✅ 7 file |
+| Download iniziale ≤ 20 MB (homepage mobile), ≤ 50 MB in generale | ✅ Fase 7: JS 1,84 MB (530 KB gzip), più il chunk del prologo di 6,7 KB e CSS e font. Zip di upload rigenerato: 545 KB, 8 file, 1,9 MB estratti |
+| ≤ 1.500 file, ≤ 250 MB | ✅ 8 file |
 | Percorsi relativi | ✅ `base: './'` |
 | Build compressa | ⏳ Brotli o Gzip si applicano al momento del caricamento su CrazyGames |
 | Tempo fino al gameplay | ✅ nessun asset esterno; le texture di ogni area vengono generate all'ingresso. La misura su hardware reale non è fatta |

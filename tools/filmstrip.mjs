@@ -23,7 +23,7 @@ await ctx.addInitScript((s) => {
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(`http://127.0.0.1:4181/?debug=1&nosdk=1&${query}`);
+await page.goto(`${process.env.BASE ?? 'http://127.0.0.1:4181/'}?debug=1&nosdk=1&${query}`, { timeout: 120000 });
 await page.waitForFunction(() => window.__echoborn?.world && !document.querySelector('.fade.on'), null, { timeout: 120000 });
 await page.addStyleTag({ content: '.debug{display:none!important}' });
 await page.waitForTimeout(1500);

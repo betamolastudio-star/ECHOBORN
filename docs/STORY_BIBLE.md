@@ -105,10 +105,12 @@ Il Risonatore conservò Ilo come si conserva un'eco: fuori dal tempo, per dodici
 - **Design**: figura alta incappucciata, mantello che finisce in sfilacciature di vuoto, nessun volto visibile, una sola luce viola all'altezza del petto, come un Risonatore. Ha un lembo di sciarpa scolorita.
 - **Comportamento**: non attacca, non parla quasi mai, scompare quando ci si avvicina. A volte fa un gesto un attimo **prima** che Ilo faccia la stessa cosa.
 - **Verità (mai rivelata nel Cap. 1)**: è Ilo, da un'altra possibilità, in cui non attraversò il ponte e sopravvisse *dentro* la Frattura. Non è un'eco: è una persona fuori dalla linea tenuta. È l'unica eccezione apparente alla regola 2.3, ed è voluta: sarà il cuore del Capitolo Due.
-- **Apparizioni nel Cap. 1 (solo tre)**:
+- **Apparizioni nel Cap. 1 (tre obbligatorie, una facoltativa)**:
   1. Grove, oltre il varco della Frattura: alza la mano un istante prima che Ilo usi Blink.
   2. Crossing, in fondo al ponte, dopo la memoria del Cavaliere: sta dove stava la bambina.
   3. Finale: sul tetto del Rifugio, mentre il Cuore si ricompone.
+  4. *(Fase 7, facoltativa)* Dal belvedere del Ponte Spezzato: è sul ponte d'arrivo, lontano. Una distorsione lo attraversa e svanisce; per un istante, al suo posto c'è la sagoma di Ilo. La regola del "poche apparizioni" resta: chi non trova il belvedere non lo vede.
+- **Tracce indirette** *(Fase 7, non apparizioni)*: un'esploratrice lo vide dal suo campo nella Grove ("ha salutato prima di me"); nello specchio del giardino nascosto, il riflesso di Ilo ha la sua sciarpa sbiadita e la sua luce al petto, e si muove per primo.
 
 ### The Archivist (Custode Capo Vael)
 - **Chi è**: il Custode Capo che votò contro la Forgiatura. Dopo la Frattura si è legato all'Archivio per non dimenticare nulla, ed è diventato più registro che persona.
@@ -152,11 +154,13 @@ Piantato dagli abitanti di Hollowmere come guardiano dell'Albero dei Nomi. Conti
 - Perché le creature la riconoscono.
 - La motivazione dell'Archivist.
 
-**Aperti alla fine del Capitolo Uno:**
+**Aperti alla fine del Capitolo Uno** *(con quelli aggiunti dalla Fase 7, tutti facoltativi da scoprire)*:
 - Chi è il Watcher, e perché porta una luce identica a quella di Ilo.
 - Come ha fatto Ilo a non invecchiare in dodici anni.
 - La seconda voce dell'Archivio: nell'ultimo scaffale c'è un registro con il nome di Ilo e una data **futura**: *"Entry two: not yet written."* Chi scrive il suo futuro?
 - Teo può essere ricordato, ma non riportato. Cosa resta di chi è stato cancellato?
+- *(Fase 7)* **Il Nono Eco**: lo spartito del Coro aveva nove voci; la nona fu cancellata perché "avrebbe permesso al mondo di tenere entrambi i futuri". Chi lo vietò, e che cosa sarebbe stata? Il Capitolo Uno risponde solo: *"The ninth was never lost. It was never allowed to exist."*
+- *(Fase 7)* **Il secondo anello**: Orren disegnò due piccoli Risonatori la notte della Frattura e ricorda di averne finito uno; l'altro è al dito di Ilo. Dove è finito il primo? (La luce al petto dell'Osservatore è un indizio, mai confermato.)
 
 ## 8. La scelta del Capitolo Uno: *The Choice of Memory*
 Dopo la sconfitta, l'Archivist consegna l'Ultima Pagina. Il Risonatore può leggerla.
@@ -172,6 +176,14 @@ Dopo la sconfitta, l'Archivist consegna l'Ultima Pagina. Il Risonatore può legg
 
 Le conseguenze si vedono nel Rifugio (oggetto diverso), nei dialoghi successivi di Lyra e Orren, nel Diario e nel testo finale. Nessuna delle due scelte è "quella giusta".
 
+## 8-bis. Fase 7: ciò che il mondo racconta
+La Fase 7 non cambia la trama principale: aggiunge storie trovate osservando il mondo, tutte facoltative e coerenti con le regole del capitolo 2.
+- **La famiglia della Capitana.** Sera Hale aveva un figlio, **Bram**, che la notte della Frattura la aspettava dentro il grande albero cavo sopra la radura dove Ilo si sveglia ("La mamma ha detto che la guardia al ponte finisce alla nona campana"). Lasciò lì una lanterna giocattolo "così trovi la strada". Hale lasciò la sua armatura nella Corte delle Sentinelle prima dell'ultimo turno ("Di' a Bram che torno dopo la nona campana. E digli di tenere la lampada alla finestra"). Una lettera mai spedita, firmata **M.**, è rimasta nella casa vuota del Rifugio. *Keep it lit*, la frase che Hale dice a Ilo sul ponte, era la frase di famiglia. Bram e M. esistevano solo nel futuro forgiato: sono stati cancellati. Nessuno di loro torna: il Risonatore rigioca gesti, non vite (regola 2.3). Completata la catena, un alberello del Rifugio regge una lanterna accesa.
+- **La nona voce.** Il Coro cantava con otto voci, una per ciascuna eco. Due custodi regolarono ogni orologio della Crossing sull'ora in cui il Coro avrebbe cantato, le nove: "per la voce che abbiamo deciso di non avere". Una cantante del Coro, che viveva nella casa ora vuota del Rifugio, aveva scritto una nona riga a matita: "un nono permetterebbe al mondo di tenere entrambi i futuri; per questo l'hanno cancellato". In una camera sotto la foresta del Rifugio, più antica del Rifugio stesso, un Risonatore antico con nove incavi (uno vuoto) mostra per pochi secondi un mondo in cui la Frattura non è avvenuta: Lyra e Teo nella piazza, la Capitana e Bram, l'Archivio con i suoi lettori. Poi la visione si spezza. **Regola di design**: il Nono Eco è un mistero narrativo; non esiste un nono slot di potere e le 56 fusioni non cambiano.
+- **Orren.** Un Echo Memory nel cassetto chiuso mostra Orren giovane mentre forgia il grande anello del Coro: un cristallo si spezza e lui cerca di tenerlo insieme, poi il ricordo si interrompe. Nel presente: "Quella notte disegnai due anelli. Ricordo di averne finito uno. L'altro ce l'hai al dito."
+- **Velmara quotidiana.** Una famiglia a cena, ferma nel secondo della Frattura (una tazza ancora da sollevare). Il campanaro che suonava in anticipo "perché qualcuno facesse in tempo a scappare" (coerente con la memoria *The Early Bell*). Un'esploratrice dopo la Frattura, accampata nella Grove. Un ponte di Hollowmere che lo Stagno Silenzioso ricorda ancora.
+- **Fuori canone, dichiaratamente.** *The Wrong Memory* (Pip in un consiglio di dodici anni fa) è un ricordo "sbagliato", presentato come tale; *The Unfinished Corner* è una stanza meta dei creatori del gioco. Nessuno dei due va citato come fatto della storia.
+
 ## 9. Il momento umano
 La memoria del ponte, dopo il Cavaliere, è il cuore emotivo del capitolo: un ragazzo dà la sua sciarpa a una bambina perché "dall'altra parte farà freddo". Il giocatore porta quella sciarpa dall'inizio del gioco senza saperlo. Quando Lyra, nel Rifugio, la riconosce senza sapere perché, il costo della Frattura diventa una persona.
 Nessuno muore in scena: la perdita è l'assenza.
@@ -180,6 +192,6 @@ Nessuno muore in scena: la perdita è l'assenza.
 - Battute brevi: al massimo 2 righe a schermo, idealmente una.
 - Ogni battuta rivela qualcosa di chi parla e aggiunge un'informazione o una domanda.
 - Niente "Hello traveler", niente "the world is in danger".
-- Niente nomi propri inutili. Nel Capitolo Uno compaiono: Ilo, Lyra, Teo, Orren, Oda, Wren, Ilse, Pip, Vael (solo alla fine), Sera Hale (solo nella memoria), Velmara, Hollowmere.
+- Niente nomi propri inutili. Nel Capitolo Uno compaiono: Ilo, Lyra, Teo, Orren, Oda, Wren, Ilse, Pip, Vael (solo alla fine), Sera Hale (solo nella memoria), Velmara, Hollowmere. La Fase 7 aggiunge solo **Bram** (e una firma, "M."): l'esploratrice, la cantante e il campanaro restano senza nome.
 - Il tempo non è una scusa: ogni anomalia rispetta le regole del capitolo 2.
 - L'italiano è un adattamento, non una traduzione parola per parola: mantiene il tono (Lyra resta ironica, Orren asciutto).

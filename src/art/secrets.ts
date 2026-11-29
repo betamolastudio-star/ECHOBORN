@@ -886,6 +886,111 @@ export function buildSecrets(): Sheet {
   // ================================================================ secret walls drawn per tile
   // (the seal is the decor 'sealDoor'; roots, slab and brick have their own frames above)
 
+  // ================================================================ Phase 7, second wave
+  // the Unburnt Letter: the bridge watch's notice board, charred on one side, and its ash
+  p.add('noticeBoard', 18, 22, (pc) => {
+    pc.ellipse(9, 21, 7, 1.5, PAL.outline, 60);
+    pc.rect(3, 9, 2, 12, WOOD_D);
+    pc.rect(13, 9, 2, 12, WOOD_D);
+    plank(pc, 0, 1, 18, 4);
+    plank(pc, 0, 5, 18, 4);
+    pc.rect(0, 9, 18, 1, WOOD_D);
+    pc.rect(11, 1, 7, 8, 0x3a2c26, 200);
+    for (let i = 0; i < 12; i++) pc.px(9 + ((i * 5) % 9), 1 + ((i * 3) % 8), 0x221a18);
+    pc.rect(2, 2, 4, 3, PAPER_D);
+    pc.rect(7, 3, 3, 4, PAPER_D);
+    pc.px(3, 3, INK);
+    pc.px(8, 4, INK);
+    pc.px(5, 4, 0x2a2020);
+    pc.px(9, 6, 0x2a2020);
+  });
+  p.add('ashes', 16, 8, (pc) => {
+    // pale ash on dark stone, with a curled corner of paper that never quite burned
+    pc.ellipse(8, 5, 7, 2.6, 0x6a6460);
+    pc.ellipse(8, 4.5, 5, 1.8, 0x9a928a);
+    for (const [x, y] of [[4, 4], [7, 3], [10, 4], [12, 5], [6, 5]] as [number, number][]) pc.px(x, y, 0xd8d0c4);
+    pc.rect(9, 2, 3, 2, PAPER_D);
+    pc.px(11, 2, 0x5a4030);
+    pc.px(5, 4, 0xffa860);
+  });
+  p.add('letterPage', 12, 10, (pc) => {
+    pc.rect(1, 1, 10, 8, PAPER);
+    pc.rect(1, 1, 10, 1, 0xf6eccc);
+    for (let i = 0; i < 3; i++) pc.rect(2, 3 + i * 2, 7 - (i % 2) * 2, 1, INK);
+    pc.px(10, 8, 0x5a4030);
+    pc.px(1, 8, 0x5a4030);
+  });
+  p.add('letterKept', 10, 9, (pc) => {
+    pc.rect(1, 3, 8, 6, PAPER);
+    pc.rect(1, 3, 8, 1, 0xf6eccc);
+    pc.rect(2, 5, 5, 1, INK);
+    pc.rect(2, 7, 4, 1, INK);
+    crystalShape(pc, 6, 0, 5, 0xffffff, 0x9fe8ff, 0x4a8ab0);
+  });
+  // the Chorus Crystal: eight grooves round its base, one per voice, and a ninth left smooth
+  p.add('chorusCrystal', 18, 30, (pc) => {
+    pc.ellipse(9, 28, 7, 2, PAL.outline, 70);
+    block(pc, 3, 22, 12, 6, PAL.stoneDark);
+    for (let i = 0; i < 9; i++) pc.px(4 + i, 24, i === 8 ? PAL.stoneDark : i % 2 ? PAL.stoneDeep : PAL.stoneLight);
+    crystalShape(pc, 5, 11, 12, 0xe8e4ff, 0xb0a8d8, 0x6a6098);
+    crystalShape(pc, 13, 13, 10, 0xe8e4ff, 0xb0a8d8, 0x6a6098);
+    crystalShape(pc, 9, 2, 21, 0xf2f0ff, 0xc8c0e8, 0x7a70a8);
+  });
+  // the Twin Bells (a red ribbon once they have called everyone home)
+  for (const lit of [false, true])
+    p.add(lit ? 'signalBellOn' : 'signalBell', 14, 26, (pc) => {
+      pc.ellipse(7, 24, 5, 1.5, PAL.outline, 60);
+      pc.rect(6, 4, 2, 21, WOOD_D);
+      pc.rect(2, 3, 10, 2, WOOD);
+      pc.rect(2, 3, 10, 1, WOOD_L);
+      pc.rect(4, 6, 6, 1, PAL.brassDark);
+      pc.ellipse(7, 9, 3, 3, PAL.brass);
+      pc.rect(3, 10, 8, 2, PAL.brass);
+      pc.rect(3, 12, 8, 1, PAL.brassDark);
+      pc.px(5, 8, 0xfff0b0);
+      pc.px(7, 13, PAL.brassDark);
+      if (lit) {
+        pc.rect(8, 5, 2, 1, 0xd84a5a);
+        pc.rect(9, 6, 1, 4, 0xd84a5a);
+        pc.rect(10, 7, 1, 3, 0xb83a4a);
+      }
+    });
+  p.add('plaque', 12, 9, (pc) => {
+    block(pc, 0, 1, 12, 7, PAL.stoneDark);
+    pc.rect(2, 5, 8, 1, PAL.stoneDeep);
+    pc.ellipse(3.5, 3, 1, 1, PAL.brass);
+    pc.ellipse(8.5, 3, 1, 1, PAL.brass);
+  });
+  // the Stilled Stones, and the hiding place they lead to
+  p.add('stepStone', 14, 9, (pc) => {
+    pc.ellipse(7, 6, 6.5, 2.6, PAL.stoneDeep);
+    pc.ellipse(7, 4.6, 6, 2.6, PAL.stone);
+    pc.ellipse(6, 4, 4, 1.4, PAL.stoneLight);
+    pc.px(10, 5, PAL.moss);
+    pc.px(3, 5, PAL.moss);
+  });
+  p.add('hideSign', 12, 14, (pc) => {
+    pc.rect(5, 6, 2, 8, WOOD_D);
+    plank(pc, 0, 1, 12, 6);
+    pc.rect(2, 3, 2, 2, CHALK);
+    pc.rect(5, 3, 1, 2, CHALK);
+    pc.rect(7, 2, 3, 3, CHALK);
+    pc.rect(8, 3, 1, 1, WOOD);
+  });
+  p.add('tin', 10, 7, (pc) => {
+    pc.rect(1, 2, 8, 5, 0x7a8a9a);
+    pc.rect(1, 1, 8, 2, 0x9aaaba);
+    pc.rect(1, 1, 8, 1, 0xc0ccd8);
+    pc.rect(4, 3, 2, 1, 0xd84a5a);
+  });
+  // counting to ten, the way hide-and-seek starts
+  p.add('chalkCount', 17, 7, (pc) => {
+    for (const ox of [0, 9]) {
+      for (let i = 0; i < 4; i++) pc.rect(ox + 1 + i * 2, 1, 1, 5, CHALK);
+      pc.line(ox, 5, ox + 7, 1, CHALK);
+    }
+  });
+
   // ================================================================ Lost Relics
   relicIcon(p, 'relic:toy.lantern', (pc) => {
     pc.rect(4, 4, 6, 7, WOOD_L);

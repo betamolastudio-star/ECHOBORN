@@ -65,7 +65,7 @@ const EMOTES: Record<string, string[]> = {
   '…': ['.....', '.....', '.....', '.....', '.....', '.....', '#.#.#'],
   '♪': ['..###', '..#.#', '..#..', '..#..', '###..', '###..', '.....'],
 };
-function emoteTexture(scene: Phaser.Scene): void {
+export function emoteTexture(scene: Phaser.Scene): void {
   if (scene.textures.exists('emotes')) return;
   const keys = Object.keys(EMOTES);
   const c = document.createElement('canvas');

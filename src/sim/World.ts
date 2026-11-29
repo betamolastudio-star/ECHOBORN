@@ -81,7 +81,7 @@ export type GameEvent =
   | { t: 'runExit' }
   | { t: 'residueLeft'; kind: string }
   /** Phase 7: a secret prop was used (curio, relic, tripwire, echo touch). See src/secrets/engine.ts. */
-  | { t: 'secret'; kind: 'curio' | 'relic' | 'zone' | 'echo'; id: string; tag?: string }
+  | { t: 'secret'; kind: 'curio' | 'relic' | 'zone' | 'echo'; id: string; tag?: string; src?: string }
   | { t: 'micro'; id: string };
 
 export class World {

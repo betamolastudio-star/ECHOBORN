@@ -14,9 +14,10 @@ Il cuore del gioco è **Echo Forging**: si raccolgono *comportamenti* di creatur
 - un leitmotiv che attraversa la colonna sonora (bozze sintetizzate in WebAudio).
 
 **Fase 7: *Secrets of the Fracture*.** Il mondo si scopre anche osservandolo. Nel gioco ci sono:
-- **22 segreti**: 15 segreti ambientali, 6 easter egg originali e il grande mistero facoltativo del **Nono Eco**. Si risolvono osservando gli indizi e usando gli Echi in modo creativo: Brace sulle lanterne, Impulso sui funghi, Richiamo sugli ingranaggi, Ancora su un riflesso, Orbita sulle lampade, Balzo nelle fessure;
+- **27 segreti**: 20 segreti ambientali, 6 easter egg originali e il grande mistero facoltativo del **Nono Eco**. Si risolvono osservando gli indizi e usando gli Echi in modo creativo: Brace sulle lanterne, Impulso sui funghi, Richiamo sugli ingranaggi, Ancora su un riflesso, Orbita sulle lampade, Balzo nelle fessure;
 - **13 Lost Relics** collezionabili e **3 catene di misteri** tra le aree;
 - **7 nuove cinematiche** in-engine, saltabili e rivedibili dall'Archivio;
+- anomalie che si attenuano dopo i boss, e Lyra e Orren che commentano le scoperte;
 - **8 nuove Echo Memories**;
 - **14 micro-eventi** con seed riproducibile;
 - routine quotidiane nel Rifugio e cambiamenti persistenti del mondo;

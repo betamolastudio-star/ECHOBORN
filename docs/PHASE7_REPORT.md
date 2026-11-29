@@ -294,7 +294,7 @@ Il tempo speso a cercare qualcosa di introvabile non conta come coinvolgimento.
 ## 20. Obiettivi di produzione: richiesti e realizzati
 | Obiettivo del brief | Richiesto | Realizzato |
 |---|---|---|
-| Segreti ambientali | 20–25 | 🟡 **15** segreti ambientali + 6 easter egg + 1 mistero = **22** scoperte in totale. Contando solo i segreti ambientali, l'obiettivo non è raggiunto |
+| Segreti ambientali | 20–25 | ✅ **20** dopo la seconda ondata (sezione 23): 20 segreti ambientali + 6 easter egg + 1 mistero = **27** scoperte. Alla prima consegna erano 15 |
 | Oggetti nascosti collezionabili | 8–12 | ✅ 12 Lost Relics + 1 manufatto unico |
 | Easter egg originali | 6–8 | ✅ 6 |
 | Nuove cinematiche | 5–7 | ✅ 7, più 7 scene brevi |
@@ -310,6 +310,8 @@ Il tempo speso a cercare qualcosa di introvabile non conta come coinvolgimento.
 - Pacchetto di upload **rigenerato**: `release/ECHOBORN-CrazyGames.zip`, 557.809 byte (circa 545 KB), 8 file, 1,9 MB estratti, `index.html` alla radice, nessun percorso assoluto. `tools/release.mjs` ha servito la build estratta come sito statico: avvio senza errori e senza richieste fallite (screenshot `release/smoke-extracted-build.png`).
 
 ## 22. Problemi aperti e non fatto (dichiarati)
+> **Aggiornamento (seconda ondata, sezione 23)**: i punti 2, 4 e 9 sono chiusi. Restano aperti gli altri.
+
 1. **Nessun playtest umano**: non si sa ancora se i segreti si trovano, se gli indizi si capiscono, se il laboratorio è "estremamente difficile" o solo invisibile.
 2. **Segreti ambientali sotto l'obiettivo**: 15 contro 20–25 (sezione 20).
 3. **Regressione Fase 5**: 4 scenari non verificati in questo momento in nessuna delle due build (sezione 17).
@@ -322,3 +324,36 @@ Il tempo speso a cercare qualcosa di introvabile non conta come coinvolgimento.
 7. **Peso**: +186 KB di JS. È accettabile per CrazyGames, ma è la crescita più grande dalla Fase 4.
 8. **Materiali dello store** (copertine, video): non mostrano né la storia né i segreti; vanno rigirati prima della pubblicazione.
 9. **Dialoghi**: Lyra e Orren commentano poco i segreti; reagiscono Pip, Oda e il testo degli oggetti. Collegare di più i personaggi principali alle scoperte è il passo naturale successivo.
+
+## 23. Seconda ondata (dopo la prima consegna)
+Chiude tre lacune dichiarate nella sezione 22: segreti ambientali sotto l'obiettivo, tre meccaniche del brief non fatte, Lyra e Orren che non commentavano le scoperte.
+
+**Cinque segreti ambientali nuovi** (totale: 20 ambientali, 27 scoperte). Dettagli in [WORLD_SECRETS.md](WORLD_SECRETS.md).
+
+| Segreto | Area | Meccanica | Richiesta del brief che copre |
+|---|---|---|---|
+| The Unburnt Letter | Crossing, posto di guardia sull'isola del Cavaliere | Solo la fusione Traccia di Fenice (Brace→Richiamo) disbrucia un biglietto. Brace semplice, un'altra fusione di Brace o l'ordine inverso danno tre suggerimenti diversi. Il fuoco nemico non conta | «Elementi che reagiscono a Echo Forging» (una fusione precisa) |
+| The Chorus Crystal | Crossing, isola del Custode | Canta la voce dell'Eco equipaggiato (una nota per Eco) e ne prende il colore; con lo Specchio canta due volte e mostra il Coro | «Un cristallo produce un suono differente in presenza di una determinata abilità», con equivalente visivo |
+| The Stilled Stones | Grove, stagnetto vicino al risveglio | Pietre sospese e tremanti che si posano quando cade la Sentinella Radicata e portano al nascondiglio di Ilo | «Dopo un boss, alcune anomalie si attenuano» |
+| The Twin Bells | Rifugio, a sud del Cuore | Due campane da colpire entro 0,45 s: col doppio dello Specchio mentre colpisci l'altra, o con un Passo Gemello | «Mirror permette di attivare due interruttori distanti» |
+| The Well That Answers | Rifugio, il pozzo | Un Impulso risveglia un dispositivo sul fondo, più antico del Rifugio | «Pulse attiva un antico dispositivo nascosto» |
+
+**Anomalie che si attenuano.**
+- Grove: dopo la Sentinella Radicata spariscono le scintille viola e le pietre si posano.
+- Crossing: dopo il Cavaliere la nebbia viola si dirada, i frammenti fluttuano più piano e la luce della porta murata diventa calda.
+- Lo stato dipende solo dai boss nel salvataggio, quindi è identico dopo un caricamento. Quando il boss cade cambia dal vivo, e il messaggio aspetta la fine delle sue scene.
+
+**Lyra e Orren** commentano 12 scoperte, una volta ciascuna e in ordine di importanza (`src/secrets/talks.ts`). La più importante: il biglietto ritrovato spiega perché Lyra scrive il nome di Teo ogni mattina. Lei lo tiene poi accanto al suo cristallo, e il cambiamento resta visibile nel Rifugio. È lore facoltativa coerente con il canone; la trama principale non cambia.
+
+**Due scene brevi nuove**, saltabili e rivedibili dall'Archivio: *The Eight Voices* (otto voci del Coro e un posto vuoto) e *Everyone Home* (il Rifugio si volta verso le campane). Come le altre, aspettano la fine dei combattimenti.
+
+**Verificato**:
+- test logici **154/154** (erano 144). Comprendono tre **lanci reali** del giocatore nella simulazione: Traccia di Fenice sulla cenere (e la Brace semplice che non basta), Passo Gemello sulle campane, e Specchio, dove il doppio colpisce una campana mentre il giocatore colpisce l'altra;
+- italiano **1185/1185**;
+- build di produzione: bundle da 1.839,5 a **1.877,1 KB** (542 KB gzip);
+- screenshot guardati a vista per pietre (prima e dopo il boss), nascondiglio, bacheca e cenere (prima e dopo), cristallo con Brace e con Specchio, porta murata (prima e dopo il Cavaliere), campane (prima e dopo), pozzo, lettera accanto al cristallo di Lyra. Due correzioni nate da qui: il nascondiglio era coperto dalla chioma ed è stato allargato con gli oggetti nella riga visibile; la cenere era invisibile su pietra scura ed è stata schiarita.
+
+**Non verificato o non fatto**:
+- nessuno scenario Playwright per i cinque segreti nuovi e per le due scene nuove: le scene non sono state guardate in movimento nel browser, solo verificate nei dati e nei test;
+- lo zip di upload in `release/` è ancora quello della prima consegna e va rigenerato con `node tools/release.mjs`;
+- restano aperti gli altri punti della sezione 22: playtest umani, i 4 scenari della Fase 5, musica in bozza, materiali dello store, nessun test su hardware reale.

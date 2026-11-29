@@ -6,6 +6,9 @@
  * Apostrophes are typographic (’) so every line stays a plain single-quoted literal.
  */
 import { N } from '../i18n/mark.ts';
+import { chorusSlots } from '../secrets/layout.ts';
+import { ECHOES } from '../sim/echo/data.ts';
+import { ALL_ECHOES } from '../sim/echo/types.ts';
 import type { CharacterId } from './state.ts';
 
 export type Speaker = CharacterId | 'knight' | 'voice' | 'oda' | 'wren' | 'ilse' | 'pip' | 'ilo';
@@ -229,6 +232,10 @@ export type StageCmd =
   | 'sealOpen'
   | 'clockRun'
   | 'notes'
+  /** The Chorus Crystal: eight voices sing in turn around it; the ninth place stays empty. */
+  | 'chorus'
+  /** The Twin Bells swing and every villager turns towards the plaza. */
+  | 'bells'
   /** Ends every stage effect (called by the Director when a scene ends or is skipped). */
   | 'reset';
 
@@ -738,6 +745,134 @@ TALKS['talk:orren.regret'] = {
   ],
 };
 
+// ------------------------------------------------------------------ Phase 7: the Chorus and the bells
+
+const CHORUS_SLOTS = chorusSlots();
+
+/** A secret scene: the Chorus Crystal shows its eight voices, and the place where a ninth never stood. */
+SCENES['scene:chorus'] = {
+  id: 'scene:chorus',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'stage', cmd: 'heroTo', x: 56.1, y: 17.1, s: 0.5 },
+    { k: 'cam', x: 56.2, y: 17, s: 1.2 },
+    ...ALL_ECHOES.map((id, i): Step => ({ k: 'actor', id: `voice${i}`, sprite: 'keeper', x: CHORUS_SLOTS[i][0], y: CHORUS_SLOTS[i][1], ghost: true, tint: parseInt(ECHOES[id].color.slice(1), 16), s: 0.6 })),
+    { k: 'wait', s: 0.8 },
+    { k: 'stage', cmd: 'chorus' },
+    { k: 'say', line: line('voice', N('Eight voices, one for every echo.'), 'neutral', N('The crystal')), s: 2.6 },
+    { k: 'say', line: line('voice', N('And a place in the circle where nobody was allowed to stand.'), 'neutral', N('The crystal')), s: 3.2 },
+    ...ALL_ECHOES.map((_, i): Step => ({ k: 'remove', id: `voice${i}`, s: 0.5 })),
+    { k: 'wait', s: 0.4 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
+/** A secret scene: both Twin Bells at once, and the whole Refuge turns to listen. */
+SCENES['scene:bells'] = {
+  id: 'scene:bells',
+  steps: [
+    { k: 'bars', on: true },
+    { k: 'cam', x: 25.3, y: 24, s: 1.1 },
+    { k: 'stage', cmd: 'bells' },
+    { k: 'wait', s: 1.4 },
+    { k: 'say', line: line('pip', N('Both bells at once? Nobody can ring both! You need two people!'), 'neutral', N('Pip')), s: 2.8 },
+    { k: 'say', line: line('wren', N('We rang them together the first night, so anyone still out in the dark could find the Heart.'), 'neutral', N('Wren')), s: 3.6 },
+    { k: 'say', line: line('wren', N('Twelve years. Nobody has managed it on their own since.'), 'smile', N('Wren')), s: 3 },
+    { k: 'follow', s: 0.8 },
+    { k: 'bars', on: false },
+  ],
+};
+
+// ------------------------------------------------------------------ Phase 7: Lyra and Orren notice your discoveries (src/secrets/talks.ts)
+
+TALKS['talk:lyra.sec.letter'] = {
+  id: 'talk:lyra.sec.letter',
+  lines: [
+    line('lyra', N('You found this at the bridge watch? Let me see.'), 'worried'),
+    line('lyra', N('“If you’re scared, write my name somewhere. Then I’m with you.”'), 'worried'),
+    line('lyra', N('I write one name every morning. Teo. I never knew why I started.'), 'worried'),
+    line('lyra', N('Now I do. Can I keep it by the crystal? It should be somewhere it can hear us.'), 'smile'),
+  ],
+};
+TALKS['talk:lyra.sec.ninth'] = {
+  id: 'talk:lyra.sec.ninth',
+  lines: [
+    line('lyra', N('You saw a world where it never broke. I can tell. You keep looking at the square as if something is missing.'), 'worried'),
+    line('lyra', N('Don’t tell me if I was in it. Not yet. Let me be brave about it first.'), 'smile'),
+  ],
+};
+TALKS['talk:lyra.sec.chorus'] = {
+  id: 'talk:lyra.sec.chorus',
+  lines: [
+    line('lyra', N('My mother’s notes talk about the Chorus. Eight voices. I thought it was a choir.')),
+    line('lyra', N('A crystal that still sings their parts… then they were people, with voices. I’m writing that down.'), 'smile'),
+  ],
+};
+TALKS['talk:lyra.sec.stilled'] = {
+  id: 'talk:lyra.sec.stilled',
+  lines: [
+    line('lyra', N('“Ilo’s spot. No grown-ups.” So you were a child somewhere, once.'), 'smile'),
+    line('lyra', N('I’m glad the Grove kept it, even if you can’t remember it. Someone should.'), 'smile'),
+  ],
+};
+TALKS['talk:lyra.sec.lantern'] = {
+  id: 'talk:lyra.sec.lantern',
+  lines: [
+    line('lyra', N('A boy waited in that tree with a lantern? For his mother, on the bridge…'), 'worried'),
+    line('lyra', N('Then somebody should keep it lit for him. I can do that.')),
+  ],
+};
+TALKS['talk:lyra.sec.council'] = {
+  id: 'talk:lyra.sec.council',
+  lines: [
+    line('lyra', N('Pip, at a keepers’ council twelve years ago? Pip can’t sit through a meal.'), 'smile'),
+    line('lyra', N('Either that crystal is lying, or he’s older than he looks. I’m not asking him.'), 'smile'),
+  ],
+};
+TALKS['talk:orren.sec.chorus'] = {
+  id: 'talk:orren.sec.chorus',
+  lines: [
+    line('orren', N('The Chorus crystals still sing? I tuned those. Eight of them.'), 'worried'),
+    line('orren', N('They told me to stop at eight. I never asked why. I should have.'), 'worried'),
+  ],
+};
+TALKS['talk:orren.sec.well'] = {
+  id: 'talk:orren.sec.well',
+  lines: [
+    line('orren', N('The well answered you? I dug the top of it, the first year. The bottom was already there.')),
+    line('orren', N('I never went down. Some things you build on without asking what they are.'), 'worried'),
+  ],
+};
+TALKS['talk:orren.sec.letter'] = {
+  id: 'talk:orren.sec.letter',
+  lines: [
+    line('orren', N('Fire that burns backwards. I made the ring that lets you do that, and I still don’t understand half of what it does.')),
+    line('orren', N('Whoever wrote that note wanted it read. You saw to it.'), 'smile'),
+  ],
+};
+TALKS['talk:orren.sec.clock'] = {
+  id: 'talk:orren.sec.clock',
+  lines: [
+    line('orren', N('A watch stopped one minute before nine. Every keeper carried one.')),
+    line('orren', N('Nine was when the Chorus would sing. Nobody ever told me what the ninth hour was for.'), 'worried'),
+  ],
+};
+TALKS['talk:orren.sec.bells'] = {
+  id: 'talk:orren.sec.bells',
+  lines: [
+    line('orren', N('I heard the bells. Both of them, at once.'), 'smile'),
+    line('orren', N('For a moment I thought it was the first night again. It wasn’t. That’s the good part.'), 'smile'),
+  ],
+};
+TALKS['talk:orren.sec.workshop'] = {
+  id: 'talk:orren.sec.workshop',
+  lines: [
+    line('orren', N('A corner of the world nobody finished? Good.'), 'smile'),
+    line('orren', N('I like things that are still being made. Most of the best things are.'), 'smile'),
+  ],
+};
+
 /** Memories and scenes the Memory Archive can play again (anything with a choice stays out). */
 export const REPLAYABLE: readonly string[] = [
   'scene:lyra',
@@ -756,6 +891,8 @@ export const REPLAYABLE: readonly string[] = [
   'scene:vista',
   'scene:mushrooms',
   'scene:melody',
+  'scene:chorus',
+  'scene:bells',
 ];
 
 /** Where each replayable scene happens (the replay rebuilds that area out of time). */
@@ -773,6 +910,8 @@ export const SCENE_AREA: Record<string, 'grove' | 'crossing' | 'refuge' | 'stack
   'scene:vista': 'crossing',
   'scene:reflection': 'crossing',
   'scene:clock': 'crossing',
+  'scene:chorus': 'crossing',
+  'scene:bells': 'refuge',
   'scene:archive': 'stacks',
   'scene:archive.warning': 'stacks',
   'scene:end': 'refuge',
@@ -804,6 +943,8 @@ export const SCENE_TITLES: Record<string, string> = {
   'scene:vista': N('The View from the Broken Bridge'),
   'scene:mushrooms': N('The Dancing Mushrooms'),
   'scene:melody': N('The Heart Sings'),
+  'scene:chorus': N('The Eight Voices'),
+  'scene:bells': N('Everyone Home'),
 };
 
 // ------------------------------------------------------------------ Echo Memories

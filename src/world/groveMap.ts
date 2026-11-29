@@ -129,6 +129,10 @@ export function buildGroveRows(): string[] {
   path(g, [[49, 8], [58, 8]], '=', 1);
   rect(g, 59, 7, 60, 9, 'f');
   rect(g, 61, 6, 67, 10, 'w');
+  // the Stilled Stones: a child's hiding place in the brambles south of the little pond,
+  // reached only once the stones hanging over the water have settled (SettleSteps)
+  rect(g, 12, 42, 16, 43, '.');
+  rect(g, 13, 44, 15, 44, '.');
 
   // --- decoration (deterministic noise)
   for (let y = 0; y < GROVE_H; y++) {
@@ -164,6 +168,7 @@ export function buildGroveRows(): string[] {
   for (const [x0, y0, x1, y1] of [
     [18, 31, 29, 38],
     [29, 4, 36, 8],
+    [12, 38, 16, 44],
   ] as [number, number, number, number][])
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g[y][x] === 'T') g[y][x] = '.';
 

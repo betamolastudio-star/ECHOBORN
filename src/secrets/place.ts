@@ -5,9 +5,9 @@
  */
 import { TILE } from '../config/balance.ts';
 import type { SaveData } from '../game/save.ts';
-import { Curio, EchoTarget, GhostSpan, MicroTrigger, ReflectBridge, RelicProp, SecretWall, Sleeper, Solid, Tripwire, Wisp } from '../sim/secrets.ts';
+import { Curio, EchoTarget, GhostSpan, MicroTrigger, ReflectBridge, RelicProp, SecretWall, SettleSteps, Sleeper, Solid, Tripwire, Wisp } from '../sim/secrets.ts';
 import type { World } from '../sim/World.ts';
-import { decorFor, propsFor, WISP_PATHS } from './layout.ts';
+import { calmIn, decorFor, propsFor, WISP_PATHS } from './layout.ts';
 import { hasFlag, hasSecret } from './state.ts';
 
 const T = (t: number) => t * TILE + 8;
@@ -18,6 +18,8 @@ const placed = new WeakMap<World, Set<string>>();
 /** Tiles of the Silent Pond's remembered bridge and of the Broken Bridge's ghost span. */
 export const POND_BRIDGE: [number, number][] = [35, 36, 37, 38, 39, 40, 41].map((x) => [x, 34]);
 export const GHOST_SPAN: [number, number][] = [35, 36, 37, 38].flatMap((y) => [[52, y], [53, y]] as [number, number][]);
+/** The Stilled Stones over the little pond by the waking clearing. */
+export const STILL_STEPS: [number, number][] = [39, 40, 41].map((y) => [14, y]);
 
 export function syncSecrets(area: string, world: World, save: SaveData): void {
   let done = placed.get(world);
@@ -46,6 +48,7 @@ export function syncSecrets(area: string, world: World, save: SaveData): void {
       case 'target': {
         const t = new EchoTarget(x, y, s.id, s.accepts, s.frame, { solid: s.solid, hw: s.hw, hh: s.hh });
         t.lit = hasFlag(save, `lit:${s.id}`);
+        if (s.cool !== undefined) t.coolTime = s.cool;
         world.addProp(t);
         break;
       }
@@ -67,6 +70,10 @@ function placeOnce(area: string, world: World, save: SaveData): void {
     pond.apply(world);
     world.addProp(pond);
     world.addProp(new Sleeper(T(67.5), T(43)));
+    // the Stilled Stones hang over the water until the Rootbound falls
+    const steps = new SettleSteps(STILL_STEPS, calmIn('grove', save));
+    steps.apply(world);
+    world.addProp(steps);
     // the Following Wisp: one of three places, by how many times you have come back to the Grove
     if (save.owned.includes('ember') && !hasSecret(save, 'sec:grove.wisp')) {
       const visits = save.world.visits.grove ?? 0;

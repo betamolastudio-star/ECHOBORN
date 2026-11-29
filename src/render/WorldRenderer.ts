@@ -22,7 +22,7 @@ import { ELITE_TINT, type EliteTrait } from '../sim/elite.ts';
 import { Archivist, Erasure, HostileEcho, TemporalCopy, TimeField } from '../sim/archivist.ts';
 import { addSheet } from './textures.ts';
 import { SecretsView } from './SecretsView.ts';
-import { GhostSpan, ReflectBridge } from '../sim/secrets.ts';
+import { GhostSpan, ReflectBridge, SettleSteps } from '../sim/secrets.ts';
 
 const D_GROUND = -100000;
 const D_DECAL = -50000;
@@ -85,6 +85,9 @@ export class WorldRenderer {
   private halos = new Map<number, Phaser.GameObjects.Image>();
   private fragments: { img: Phaser.GameObjects.Image; x: number; y: number; ph: number; sp: number }[] = [];
   private fogs: { img: Phaser.GameObjects.Image; x: number; y: number; sp: number }[] = [];
+  /** 0 = the Fracture loose, 1 = quiet (after the area's boss): thinner mist, gentler drift. */
+  private calm = 0;
+  private calmTarget = 0;
   /** Hides the guide wisp (e.g. during the intro beat). */
   wispVisible = true;
   /** 0..1: how much of the Heart Crystal has mended (story progress). */
@@ -124,7 +127,7 @@ export class WorldRenderer {
     for (const p of world.props) if (p instanceof DriftSpan || p instanceof FallenSpan || p instanceof GhostSpan) for (const [tx, ty] of p.tiles) dynamicVoid.add(`${tx},${ty}`);
     // a bridge the pond remembered stays painted as water: its planks are sprites
     const paintAs = new Map<string, string>();
-    for (const p of world.props) if (p instanceof ReflectBridge) for (const [tx, ty] of p.tiles) paintAs.set(`${tx},${ty}`, '~');
+    for (const p of world.props) if (p instanceof ReflectBridge || p instanceof SettleSteps) for (const [tx, ty] of p.tiles) paintAs.set(`${tx},${ty}`, '~');
     // ground and baked rows (texture keys are per area so nothing stale survives a switch)
     const gKey = `ground_${areaId}`;
     const ground = paintGround(map, dynamicVoid, paintAs);
@@ -323,10 +326,19 @@ export class WorldRenderer {
     this.playerPool?.setPosition(p.x, p.y + 4).setVisible(p.state !== 'dead');
   }
 
-  private animateAmbience(): void {
-    for (const f of this.fragments) f.img.setPosition(f.x + Math.sin(this.time * 0.3 * f.sp + f.ph) * 6, f.y + Math.sin(this.time * 0.8 * f.sp + f.ph) * 3);
+  /** The area's anomalies quiet down (its boss fell): instantly when the area is built, slowly when it happens. */
+  setCalm(on: boolean, instant = false): void {
+    this.calmTarget = on ? 1 : 0;
+    if (instant) this.calm = this.calmTarget;
+  }
+
+  private animateAmbience(dt: number): void {
+    this.calm += (this.calmTarget - this.calm) * Math.min(1, dt * 0.4);
+    const amp = 1 - 0.6 * this.calm;
+    for (const f of this.fragments) f.img.setPosition(f.x + Math.sin(this.time * 0.3 * f.sp + f.ph) * 6 * amp, f.y + Math.sin(this.time * 0.8 * f.sp + f.ph) * 3 * amp);
     const W = this.world.map.pixelW;
-    for (const f of this.fogs) f.img.setPosition(((f.x + this.time * f.sp) % (W + 200)) - 100, f.y + Math.sin(this.time * 0.2 + f.x) * 8);
+    const fogA = 0.35 * (1 - 0.6 * this.calm);
+    for (const f of this.fogs) f.img.setPosition(((f.x + this.time * f.sp * amp) % (W + 200)) - 100, f.y + Math.sin(this.time * 0.2 + f.x) * 8).setAlpha(fogA);
   }
 
   private makeActorView(tex: string, frame: string, shadow: string): ActorView {
@@ -352,7 +364,7 @@ export class WorldRenderer {
     this.drawRibbon();
     this.syncWisp(dt);
     this.animateWorld(dt);
-    if (this.fragments.length || this.fogs.length) this.animateAmbience();
+    if (this.fragments.length || this.fogs.length) this.animateAmbience(dt);
     this.animateAtmosphere();
     this.updateTransients(dt);
     this.secrets.update(dt);

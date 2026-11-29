@@ -8,11 +8,13 @@ import { placeStory } from '../src/story/place.ts';
 import { SecretEngine, type SecretAction } from '../src/secrets/engine.ts';
 import { propsFor, decorFor, MUSHROOMS, STONE_ORDER, MELODY, NOTES, BRAZIERS, ORBIT_LAMPS, HOUSE_ITEMS } from '../src/secrets/layout.ts';
 import { SECRETS, RELICS, CHAINS, COLLECTION } from '../src/secrets/data.ts';
-import { MEMORIES, SCENES, REPLAYABLE, SCENE_AREA } from '../src/story/script.ts';
+import { MEMORIES, SCENES, REPLAYABLE, SCENE_AREA, TALKS } from '../src/story/script.ts';
 import { F_BLINK, F_WALK } from '../src/sim/TileMap.ts';
 import type { World } from '../src/sim/World.ts';
-import { Curio, EchoTarget, GhostSpan, ReflectBridge, RelicProp, SecretWall, Wisp } from '../src/sim/secrets.ts';
+import { Curio, EchoTarget, GhostSpan, ReflectBridge, RelicProp, SecretWall, SettleSteps, Tripwire, Wisp } from '../src/sim/secrets.ts';
 import { TILE } from '../src/config/balance.ts';
+import { emptyInput } from '../src/sim/input.ts';
+import { SECRET_TALKS, secretTalk } from '../src/secrets/talks.ts';
 
 const ALL = ['ember', 'blink', 'pulse', 'mirror', 'thorn', 'orbit', 'anchor', 'recall'] as const;
 const OPEN = ['open:grove.roots', 'open:grove.slab', 'pond.held', 'open:crossing.clockdoor', 'open:crossing.bell', 'span.held', 'open:refuge.seal'];
@@ -69,9 +71,22 @@ const usable = (r: Set<string>, at: [number, number]) => {
 
 const drain = (eng: SecretEngine, world: World): SecretAction[] => {
   const out: SecretAction[] = [];
-  for (const e of world.events.splice(0)) if (e.t === 'secret') out.push(...eng.handle({ kind: e.kind, id: e.id, tag: e.tag }));
+  for (const e of world.events.splice(0)) if (e.t === 'secret') out.push(...eng.handle({ kind: e.kind, id: e.id, tag: e.tag, src: e.src }));
   return out;
 };
+
+const target = (world: World, id: string) => world.props.find((p): p is EchoTarget => p instanceof EchoTarget && p.sid === id)!;
+const curioOf = (world: World, id: string) => world.props.find((p): p is Curio => p instanceof Curio && p.sid === id)!;
+const strike = (world: World, t: EchoTarget, tags: string[], team: 'player' | 'enemy' = 'player') => t.onHit(world, { dmg: 1, team, sx: 0, sy: 0, knock: 0, tags });
+/** Lets time pass for a few props (cooldowns run down; the world clock moves). */
+const wait = (world: World, props: { update(w: World): void }[], ticks: number) => {
+  for (let i = 0; i < ticks; i++) {
+    world.tick++;
+    for (const p of props) p.update(world);
+  }
+};
+const hints = (acts: SecretAction[]) => acts.flatMap((a) => (a.a === 'hint' ? [a.text] : [])).join(' | ');
+const CROSSING_DONE = ['c:moths', 'c:court', 'c:warden', 'c:knight'];
 
 test('save v5: v4 saves migrate with an empty world state; hostile data is dropped', () => {
   const v4 = JSON.stringify({ v: 4, owned: ['ember'], story: { seen: ['scene:prologue'] } });
@@ -92,6 +107,8 @@ test('data integrity: ids unique, chains point at real things, relic and secret 
   assert.equal(new Set(RELICS.map((r) => r.id)).size, RELICS.length);
   assert.ok(COLLECTION.length >= 8 && COLLECTION.length <= 12, `relics ${COLLECTION.length}`);
   assert.ok(SECRETS.filter((s) => s.cat === 'egg').length >= 6);
+  const env = SECRETS.filter((s) => s.cat === 'secret').length;
+  assert.ok(env >= 20 && env <= 25, `environmental secrets ${env} (target 20-25)`);
   assert.equal(CHAINS.length, 3);
   for (const c of CHAINS)
     for (const st of c.steps) {
@@ -436,4 +453,244 @@ test('the Watcher chain completes from the camp memory, the viewpoint scene and 
   assert.equal(c.eng.handle({ kind: 'zone', id: 'zone.viewpoint' }).length, 0, 'it plays once');
   const done = c.eng.onScene('scene:reflection');
   assert.ok(done.some((a) => a.a === 'chain' && a.id === 'chain:watcher'));
+});
+
+// ------------------------------------------------------------------ second wave (five more secrets)
+
+test('the Unburnt Letter answers only Phoenix Trace (Ember then Recall) and explains the near misses', () => {
+  const s = save({ bosses: ['knight'], encounters: CROSSING_DONE });
+  const { world, eng } = build('crossing', s);
+  const ash = target(world, 'letter.ashes');
+  const burn = (src: string | null) => {
+    world.hitSrc = src;
+    strike(world, ash, ['fire']);
+    world.hitSrc = null;
+    const acts = drain(eng, world);
+    wait(world, [ash], 40);
+    return acts;
+  };
+  assert.match(hints(burn(null)), /only ever goes one way/, 'plain fire');
+  assert.match(hints(burn('ember>pulse')), /forged fire/, 'the right carrier, the wrong infusion');
+  assert.match(hints(burn('recall>ember')), /has to be the one that turns back/, 'the right pair in the wrong order');
+  assert.equal(hints(burn(null)), '', 'each nudge once per visit');
+  strike(world, ash, ['fire'], 'enemy');
+  assert.equal(drain(eng, world).length, 0, 'enemy fire never counts');
+  assert.ok(!s.world.secrets.includes('sec:crossing.letter'));
+  const ok = burn('ember>recall');
+  assert.ok(ok.some((a) => a.a === 'found' && a.id === 'sec:crossing.letter'));
+  assert.ok(ok.some((a) => a.a === 'read' && a.lines.some((l) => l.includes('write my name somewhere'))));
+  assert.ok(ash.removed, 'the ash is gone');
+  assert.ok(curioOf(world, 'letter.page'), 'the page can be read again');
+  const before = s.shards;
+  assert.equal(eng.handle({ kind: 'echo', id: 'letter.ashes', tag: 'fire', src: 'ember>recall' }).length, 0, 'never twice');
+  assert.equal(s.shards, before);
+  const again = build('crossing', s);
+  assert.ok(curioOf(again.world, 'letter.page'), 'reload: the page');
+  assert.ok(!again.world.props.some((p) => p instanceof EchoTarget && p.sid === 'letter.ashes'), 'reload: no ash');
+});
+
+test('the Unburnt Letter: a real Phoenix Trace cast by the player unburns it (and plain Ember does not)', () => {
+  for (const [slots, expect] of [
+    [['ember', null], false],
+    [['ember', 'recall'], true],
+  ] as [[string, string | null], boolean][]) {
+    const s = save({ bosses: ['knight'], encounters: CROSSING_DONE });
+    const { world, eng } = build('crossing', s);
+    const ash = target(world, 'letter.ashes');
+    const p = world.player;
+    p.x = p.px = ash.x - 36;
+    p.y = p.py = ash.y;
+    p.slots = slots as typeof p.slots;
+    world.step({ ...emptyInput(), echo: true, aimX: ash.x, aimY: ash.y });
+    let n = 0;
+    for (let i = 0; i < 180; i++) {
+      world.step(emptyInput());
+      n += drain(eng, world).length;
+    }
+    assert.ok(n > 0, `${slots}: the fire reached the ash`);
+    assert.equal(s.world.secrets.includes('sec:crossing.letter'), expect, `${slots}`);
+  }
+});
+
+test('the Chorus Crystal sings the voice you carry; carrying the Mirror it sings with itself', () => {
+  const s = save({ bosses: ['knight'], encounters: CROSSING_DONE });
+  const { world, eng } = build('crossing', s);
+  const crystal = curioOf(world, 'chorus.crystal');
+  const listen = (slots: [string | null, string | null]) => {
+    world.player.slots = slots as typeof world.player.slots;
+    crystal.interact(world);
+    return drain(eng, world);
+  };
+  const silent = listen([null, null]);
+  assert.ok(!silent.some((a) => a.a === 'note') && /silent/.test(hints(silent)));
+  const two = listen(['ember', 'pulse']);
+  assert.deepEqual(two.flatMap((a) => (a.a === 'note' ? [a.midi] : [])), [62, 65], 'one voice per echo carried');
+  assert.match(hints(two), /your Ember/);
+  assert.ok(!two.some((a) => a.a === 'found'));
+  const duet = listen(['pulse', 'mirror']);
+  assert.equal(duet.filter((a) => a.a === 'note').length, 3, 'the Mirror sings twice');
+  assert.ok(duet.some((a) => a.a === 'scene' && a.id === 'scene:chorus'));
+  assert.ok(duet.some((a) => a.a === 'found' && a.id === 'sec:crossing.chorus'));
+  const later = listen(['mirror', null]);
+  assert.ok(!later.some((a) => a.a === 'scene' || a.a === 'found'), 'the scene plays once (the Archive replays it)');
+  assert.ok(REPLAYABLE.includes('scene:chorus') && SCENE_AREA['scene:chorus'] === 'crossing');
+});
+
+test('the Twin Bells ring for everyone only together: one bell, a slow walk or a Pulse never do', () => {
+  const s = save();
+  const { world, eng } = build('refuge', s);
+  const a = target(world, 'bell.a');
+  const b = target(world, 'bell.b');
+  strike(world, a, ['blade']);
+  const alone = drain(eng, world);
+  assert.ok(alone.some((x) => x.a === 'sfx' && x.id === 'bell') && /rings alone/.test(hints(alone)));
+  wait(world, [a, b], 70); // walking from one bell to the other takes about a second
+  strike(world, b, ['blade']);
+  drain(eng, world);
+  assert.ok(!s.world.secrets.includes('sec:refuge.bells'), 'too slow');
+  wait(world, [a, b], 70);
+  strike(world, a, ['push']);
+  strike(world, b, ['push']);
+  assert.equal(drain(eng, world).length, 0, 'a shove is not a strike');
+  // your double strikes one while you strike the other
+  strike(world, a, ['blade', 'ghost']);
+  wait(world, [a, b], 12);
+  strike(world, b, ['blade']);
+  const home = drain(eng, world);
+  assert.ok(home.some((x) => x.a === 'scene' && x.id === 'scene:bells'));
+  assert.ok(home.some((x) => x.a === 'found' && x.id === 'sec:refuge.bells'));
+  assert.ok(a.lit && b.lit, 'ribbons');
+  const again = build('refuge', s);
+  assert.ok(target(again.world, 'bell.a').lit && target(again.world, 'bell.b').lit, 'still there after a reload');
+  strike(again.world, target(again.world, 'bell.a'), ['blade']);
+  assert.ok(!drain(again.eng, again.world).some((x) => x.a === 'found' || x.a === 'scene'), 'once');
+});
+
+test('the Twin Bells with real casts: a Twin Step from one bell to the other rings both at once', () => {
+  const s = save();
+  const { world, eng } = build('refuge', s);
+  const a = target(world, 'bell.a');
+  const b = target(world, 'bell.b');
+  const p = world.player;
+  p.x = p.px = a.x + 14;
+  p.y = p.py = a.y + 10;
+  p.slots = ['blink', 'mirror'];
+  world.step({ ...emptyInput(), echo: true, aimX: b.x, aimY: b.y + 10 });
+  for (let i = 0; i < 120 && !s.world.secrets.includes('sec:refuge.bells'); i++) {
+    world.step(emptyInput());
+    drain(eng, world);
+  }
+  assert.ok(s.world.secrets.includes('sec:refuge.bells'));
+});
+
+test('the Twin Bells with real casts: strike one, walk to the other, cast Mirror, strike with your double', () => {
+  const s = save();
+  const { world, eng } = build('refuge', s);
+  const a = target(world, 'bell.a');
+  const b = target(world, 'bell.b');
+  const p = world.player;
+  p.x = p.px = a.x + 14;
+  p.y = p.py = a.y + 2;
+  p.slots = ['mirror', null];
+  const hits: string[] = [];
+  const step = (inp = emptyInput()) => {
+    world.step(inp);
+    for (const e of world.events.splice(0)) if (e.t === 'secret') {
+      if (e.kind === 'echo') hits.push(`${e.id}:${e.tag}`);
+      eng.handle({ kind: e.kind, id: e.id, tag: e.tag, src: e.src });
+    }
+  };
+  step({ ...emptyInput(), attack: true, aimX: a.x, aimY: a.y });
+  for (let i = 0; i < 30; i++) step();
+  assert.ok(hits.includes('bell.a:blade'), 'your blade rang the first bell');
+  for (let i = 0; i < 200 && p.x < b.x - 14; i++) step({ ...emptyInput(), moveX: 1 });
+  assert.ok(p.x >= b.x - 14, 'walked to the second bell');
+  step({ ...emptyInput(), echo: true, aimX: b.x, aimY: b.y });
+  // watch your double: the moment it strikes the first bell, strike the second
+  let struck = false;
+  for (let i = 0; i < 420 && !s.world.secrets.includes('sec:refuge.bells'); i++) {
+    const cue = hits.includes('bell.a:ghost') && !struck;
+    if (cue) struck = true;
+    step(cue ? { ...emptyInput(), attack: true, aimX: b.x, aimY: b.y } : emptyInput());
+  }
+  assert.ok(hits.includes('bell.a:ghost'), 'the double rang the first bell');
+  assert.ok(s.world.secrets.includes('sec:refuge.bells'), `both rang together (${hits.join(', ')})`);
+});
+
+test('the Well That Answers: a Pulse wakes it once; a blade only clangs', () => {
+  const s = save();
+  const { world, eng } = build('refuge', s);
+  const well = target(world, 'well.depth');
+  strike(world, well, ['blade']);
+  assert.equal(drain(eng, world).length, 0);
+  curioOf(world, 'well.rim').interact(world);
+  assert.ok(drain(eng, world).some((a) => a.a === 'read' && a.lines.some((l) => l.includes('Knock, and it answers'))));
+  const before = s.shards;
+  strike(world, well, ['push']);
+  const woke = drain(eng, world);
+  assert.ok(woke.some((a) => a.a === 'found' && a.id === 'sec:refuge.well'));
+  assert.ok(s.shards > before && s.world.flags.includes('well.awake'));
+  assert.ok(decorFor('refuge', s).some((d) => d.at[0] === 19 && d.glow === 0xa98cff), 'the well glows from now on');
+  wait(world, [well], 40);
+  strike(world, well, ['push']);
+  const after = drain(eng, world);
+  assert.ok(after.some((a) => a.a === 'note') && !after.some((a) => a.a === 'found' || a.a === 'shards'), 'it only hums back');
+});
+
+test('the Stilled Stones: out of reach while the Rootbound stands; its fall settles them, live and after a reload', () => {
+  const s = save({ puzzles: ['bramble', 'shrineGate', 'exitGate'] });
+  const g = build('grove', s);
+  assert.ok(!reach(g.world, g.start, true).has('14,42'), 'the hiding place, even with Blink');
+  const steps = g.world.props.find((p): p is SettleSteps => p instanceof SettleSteps)!;
+  assert.equal(steps.settled, false);
+  assert.ok(decorFor('grove', s).some((d) => d.anim === 'fracture'), 'violet motes while the Fracture is loose');
+  assert.deepEqual(g.eng.onBoss('knight'), [], 'the Crossing boss changes nothing here');
+  s.bosses.push('rootbound');
+  const acts = g.eng.onBoss('rootbound');
+  assert.ok(acts.some((a) => a.a === 'calm') && /stones settle/.test(hints(acts)));
+  assert.ok(steps.settled);
+  assert.ok(reach(g.world, g.start, false).has('14,42'), 'on foot, over the settled stones');
+  assert.ok(!decorFor('grove', s).some((d) => d.anim === 'fracture'), 'the motes are gone');
+  // walking in finds the secret; the tin pays once
+  const wire = g.world.props.find((p): p is Tripwire => p instanceof Tripwire && p.sid === 'still.enter')!;
+  const pl = g.world.player;
+  pl.x = 14 * TILE + 8;
+  pl.y = 38 * TILE + 8;
+  wire.update(g.world);
+  pl.y = 42.6 * TILE + 8;
+  wire.update(g.world);
+  assert.ok(drain(g.eng, g.world).some((a) => a.a === 'found' && a.id === 'sec:grove.stilled'));
+  const tin = curioOf(g.world, 'still.tin');
+  tin.interact(g.world);
+  assert.ok(drain(g.eng, g.world).some((a) => a.a === 'shards'));
+  tin.interact(g.world);
+  assert.ok(!drain(g.eng, g.world).some((a) => a.a === 'shards'), 'once');
+  const again = build('grove', s);
+  assert.ok(again.world.props.some((p) => p instanceof SettleSteps && p.settled), 'settled from the start after a reload');
+  assert.ok(reach(again.world, again.start, false).has('14,42'));
+});
+
+test('after the Knight the Crossing quiets down: no motes, a warm light in the walled door', () => {
+  const loose = decorFor('crossing', save());
+  const calm = decorFor('crossing', save({ bosses: ['knight'] }));
+  assert.ok(loose.some((d) => d.anim === 'fracture') && !calm.some((d) => d.anim === 'fracture'));
+  assert.equal(loose.find((d) => d.frame === 'walledDoor')!.glow, 0xa98cff);
+  assert.equal(calm.find((d) => d.frame === 'walledDoor')!.glow, 0xffc890);
+});
+
+test('Lyra and Orren comment on discoveries once each, most important first; the letter waits for the Refuge', () => {
+  const s = save();
+  assert.equal(secretTalk('lyra', s, 'refuge'), null);
+  s.world.secrets.push('sec:grove.hollowtree', 'sec:crossing.letter', 'sec:crossing.chorus');
+  assert.equal(secretTalk('lyra', s, 'crossing'), 'talk:lyra.sec.chorus', 'away from the Refuge the letter waits');
+  assert.equal(secretTalk('lyra', s, 'refuge'), 'talk:lyra.sec.letter');
+  s.story.seen.push('talk:lyra.sec.letter');
+  assert.equal(secretTalk('lyra', s, 'refuge'), 'talk:lyra.sec.chorus');
+  assert.equal(secretTalk('orren', s, 'refuge'), 'talk:orren.sec.chorus');
+  assert.ok(decorFor('refuge', s).some((d) => d.frame === 'letterKept'), 'the letter stays by her crystal');
+  for (const t of SECRET_TALKS) {
+    assert.ok(TALKS[t.id], t.id);
+    assert.ok(TALKS[t.id].lines.every((l) => l.who === t.who), `${t.id} speaker`);
+    assert.ok(SECRETS.some((x) => x.id === t.after), `${t.id} → ${t.after}`);
+  }
 });

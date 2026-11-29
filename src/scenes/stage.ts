@@ -10,12 +10,17 @@ import { N } from '../i18n/mark.ts';
 import type { WorldRenderer } from '../render/WorldRenderer.ts';
 import type { VistaInfo } from '../render/SecretsView.ts';
 import type { SecretEngine } from '../secrets/engine.ts';
+import { CHORUS_VOICE, chorusSlots } from '../secrets/layout.ts';
 import { hasFlag } from '../secrets/state.ts';
+import { ECHOES } from '../sim/echo/data.ts';
+import { ALL_ECHOES } from '../sim/echo/types.ts';
 import { Villager } from '../sim/refuge.ts';
-import { Sleeper } from '../sim/secrets.ts';
+import { EchoTarget, Sleeper } from '../sim/secrets.ts';
+import { StoryNpc } from '../sim/story.ts';
 import type { World } from '../sim/World.ts';
 import type { Step } from '../story/script.ts';
 import type { StoryUI } from '../ui/StoryUI.ts';
+import { emoteTexture } from './Director.ts';
 
 export interface StageCtx {
   scene: Phaser.Scene;
@@ -162,6 +167,42 @@ export function runStage(ctx: StageCtx, st: Extract<Step, { k: 'stage' }>, skipp
       return;
     case 'notes':
       if (!skipped) audio.tune('singer');
+      return;
+    case 'chorus': {
+      // the eight voices sing in turn, each in its echo's colour; then the ninth place almost lights
+      if (skipped) return;
+      const slots = chorusSlots();
+      sv.chorusLive = true;
+      const step = 0.42;
+      return new Promise((done) => {
+        ALL_ECHOES.forEach((id, i) =>
+          ctx.scene.time.delayedCall(i * step * 1000, () => {
+            if (!sv.chorusLive) return;
+            const x = T(slots[i][0]);
+            const y = T(slots[i][1]);
+            audio.note(CHORUS_VOICE[id], x, y);
+            sv.note(x, y - 14, 0, parseInt(ECHOES[id].color.slice(1), 16));
+          }),
+        );
+        ctx.scene.time.delayedCall((ALL_ECHOES.length * step + 0.4) * 1000, () => {
+          if (sv.chorusLive) sv.ninthGhost(T(slots[8][0]), T(slots[8][1]));
+        });
+        ctx.scene.time.delayedCall((ALL_ECHOES.length * step + 2.2) * 1000, () => done());
+      });
+    }
+    case 'bells':
+      // both bells swing; everyone in the Refuge turns towards the plaza
+      if (skipped) return;
+      emoteTexture(ctx.scene);
+      for (const q of world.props) {
+        if (q instanceof EchoTarget && q.sid.startsWith('bell.')) {
+          q.litT = 1.8;
+          audio.play('bell', q.x, q.y);
+        } else if (q instanceof Villager || q instanceof StoryNpc) {
+          q.facing = q.x < T(25.3) ? 1 : -1;
+          sv.bubble(q.x, q.y - 26, '!');
+        }
+      }
       return;
     case 'reset':
       sv.reset();

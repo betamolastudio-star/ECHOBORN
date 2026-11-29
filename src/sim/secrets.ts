@@ -11,7 +11,8 @@ import { OrbitGroup } from './echo/prims.ts';
 import { Prop } from './props.ts';
 import type { World } from './World.ts';
 
-const emit = (world: World, kind: 'curio' | 'relic' | 'zone' | 'echo', id: string, tag?: string) => world.events.push({ t: 'secret', kind, id, tag });
+const emit = (world: World, kind: 'curio' | 'relic' | 'zone' | 'echo', id: string, tag?: string, src?: string) =>
+  world.events.push({ t: 'secret', kind, id, tag, ...(src ? { src } : {}) });
 
 /** Something you can look at or use: a diary, a cup, a painting, a drawer, a stone. */
 export class Curio extends Prop {
@@ -88,7 +89,9 @@ export type EchoTag = 'fire' | 'push' | 'blade' | 'blink' | 'anchor' | 'recall' 
 
 /**
  * Reacts to Echoes: Ember (fire), Pulse (push), blades, Blink, Anchor chains, Recall discs,
- * Orbit cores, Mirror doubles. Reports each accepted touch once (with a short cooldown).
+ * Orbit cores, Mirror doubles. Reports each accepted touch once (with a short cooldown),
+ * with the fusion that caused it (`world.hitSrc`, e.g. "ember>recall"), so a secret can
+ * answer one way of forging only. Enemy fire never lights anything.
  */
 export class EchoTarget extends Prop {
   readonly kind = 'echoTarget';
@@ -110,13 +113,16 @@ export class EchoTarget extends Prop {
     this.hw = o.hw ?? 5;
     this.hh = o.hh ?? 5;
   }
+  /** Seconds between two reports (the Twin Bells need two quick strikes to count). */
+  coolTime = 0.45;
   private touch(world: World, tag: EchoTag): boolean {
     if (!this.accepts.includes(tag) || this.cool > 0) return false;
-    this.cool = 0.45;
-    emit(world, 'echo', this.sid, tag);
+    this.cool = this.coolTime;
+    emit(world, 'echo', this.sid, tag, world.hitSrc ?? undefined);
     return true;
   }
   onHit(world: World, hit: Hit): void {
+    if (hit.team !== 'player') return;
     const tags = hit.tags ?? [];
     for (const t of ['fire', 'push', 'ghost', 'blink', 'thorn', 'blade'] as EchoTag[]) if (tags.includes(t) && this.touch(world, t)) return;
   }
@@ -351,6 +357,43 @@ export class GhostSpan extends Prop {
       this.state = 'ghost';
       world.fx.push({ t: 'fall', x: this.x, y: this.y });
     }
+  }
+}
+
+/**
+ * The Stilled Stones: while the Fracture is loose in the Grove, a few flagstones hang over
+ * the little pond, trembling. When the Rootbound falls the anomalies quiet down and they
+ * settle into a path. The state comes from the save (the boss), so a reload agrees with it.
+ */
+export class SettleSteps extends Prop {
+  readonly kind = 'settleSteps';
+  readonly tiles: [number, number][];
+  settled: boolean;
+  /** Seconds since they settled (renderer: the stones drop into place). */
+  settleT: number;
+  constructor(tiles: [number, number][], settled: boolean) {
+    const xs = tiles.map((t) => t[0]);
+    const ys = tiles.map((t) => t[1]);
+    super(((Math.min(...xs) + Math.max(...xs) + 1) / 2) * TILE, ((Math.min(...ys) + Math.max(...ys) + 1) / 2) * TILE);
+    this.tiles = tiles;
+    this.hw = ((Math.max(...xs) - Math.min(...xs) + 1) * TILE) / 2;
+    this.hh = ((Math.max(...ys) - Math.min(...ys) + 1) * TILE) / 2;
+    this.settled = settled;
+    this.settleT = settled ? 99 : 0;
+  }
+  apply(world: World): void {
+    for (const [tx, ty] of this.tiles) world.map.setGround(tx, ty, this.settled ? 'r' : '~');
+  }
+  settle(world: World): void {
+    if (this.settled) return;
+    this.settled = true;
+    this.settleT = 0;
+    this.apply(world);
+    world.sfx('stoneSlide', this.x, this.y);
+  }
+  update(world: World): void {
+    super.update(world);
+    if (this.settled) this.settleT += DT;
   }
 }
 

@@ -10,10 +10,12 @@ import { claim, grantCosmetic, type UnlockId } from '../game/meta.ts';
 import type { SaveData } from '../game/save.ts';
 import { N } from '../i18n/mark.ts';
 import { syncMemories } from '../story/place.ts';
-import { EchoTarget, Curio, SecretWall, Sleeper } from '../sim/secrets.ts';
+import { ECHOES } from '../sim/echo/data.ts';
+import type { EchoId } from '../sim/echo/types.ts';
+import { EchoTarget, Curio, SecretWall, SettleSteps, Sleeper } from '../sim/secrets.ts';
 import type { World } from '../sim/World.ts';
 import { CHAINS, secretById } from './data.ts';
-import { BRAZIERS, HOUSE_ITEMS, houseCount, MELODY, NOTES, STONE_ORDER } from './layout.ts';
+import { anomalyBoss, BELLS_WINDOW, BRAZIERS, calmIn, CHORUS_VOICE, HOUSE_ITEMS, houseCount, LETTER_FUSION, MELODY, NOTES, STONE_ORDER } from './layout.ts';
 import { syncSecrets } from './place.ts';
 import { findSecret, hasFlag, hasRelic, hasSecret, setFlag, takeRelic } from './state.ts';
 
@@ -33,16 +35,40 @@ export type SecretAction =
   /** Decor changed (house objects, a lantern lit, flowers): redraw it. */
   | { a: 'refresh' }
   | { a: 'sfx'; id: string; x?: number; y?: number }
-  /** A sung note (MIDI pitch) at x, y; `n` is the melody step shown as notches (0 = none). */
-  | { a: 'note'; midi: number; n: number; x: number; y: number }
+  /** A sung note (MIDI pitch) at x, y; `n` is the melody step shown as notches (0 = none); `tint` colours its ring. */
+  | { a: 'note'; midi: number; n: number; x: number; y: number; tint?: number }
   /** The three stones draw their shape from the watching stone. */
-  | { a: 'trace' };
+  | { a: 'trace' }
+  /** The area's boss fell: its anomalies quiet down (mist, motes). */
+  | { a: 'calm' };
 
 export interface SecretEvent {
   kind: 'curio' | 'relic' | 'zone' | 'echo';
   id: string;
   tag?: string;
+  /** The fusion behind an Echo touch ("carrier>infusion"), if any. */
+  src?: string;
 }
+
+/** The note the bridge watch left, given back by fire that runs backwards. */
+const LETTER_TEXT = [
+  N('“L. — I’m on the bridge with the Captain tonight. Don’t wait up.”'),
+  N('“If the bells go wrong again, go with the others and don’t look back for me.”'),
+  N('“And if you’re scared, write my name somewhere. Then I’m with you. — T.”'),
+];
+
+/** How the Chorus Crystal answers each echo you carry (the Mirror is the one it was waiting for). */
+const VOICE_TEXT: Record<string, string> = {
+  ember: N('The crystal answers your Ember with a warm, low voice, like a hearth. It seems to be waiting for a different voice.'),
+  blink: N('The crystal answers your Blink with a quick, bright voice that skips a beat. It seems to be waiting for a different voice.'),
+  pulse: N('The crystal answers your Pulse with a deep voice you feel in your chest. It seems to be waiting for a different voice.'),
+  thorn: N('The crystal answers your Thorn with a rough voice with a green edge. It seems to be waiting for a different voice.'),
+  anchor: N('The crystal answers your Anchor with a heavy voice that holds one note for a long time. It seems to be waiting for a different voice.'),
+  orbit: N('The crystal answers your Orbit with a voice that circles its note before landing on it. It seems to be waiting for a different voice.'),
+  recall: N('The crystal answers your Recall with a voice that sings its note backwards. It seems to be waiting for a different voice.'),
+};
+
+const echoTint = (id: string): number => parseInt((ECHOES[id as EchoId]?.color ?? '#c7a4ff').slice(1), 16);
 
 /** Relics whose pickup completes a secret. */
 const RELIC_SECRET: Record<string, string> = {
@@ -61,6 +87,10 @@ const SECRET_SHARDS: Record<string, number> = {
   'chain:watcher': 20,
   'chain:lit': 30,
   'chain:ninth': 20,
+  'sec:crossing.letter': 20,
+  'sec:crossing.chorus': 15,
+  'sec:refuge.bells': 15,
+  'sec:refuge.well': 15,
 };
 
 export const CLUES = ['clue.symbol', 'clue.score', 'clue.singer'] as const;
@@ -73,6 +103,10 @@ export class SecretEngine {
   /** Runtime-only puzzle progress (sequences reset when you leave the area). */
   private seq: Record<string, number> = {};
   private stir = new Set<string>();
+  /** Nudges already shown this visit (each once, so a wrong try never spams the hint bar). */
+  private said = new Set<string>();
+  /** When each Twin Bell last rang (world time, seconds). */
+  private rang: Record<string, number> = {};
 
   constructor(save: SaveData, world: World, area: string) {
     this.save = save;
@@ -364,6 +398,24 @@ export class SecretEngine {
       case 'grove.carving':
         read(N('A notched stone'), N('Notches in the stone, one a day, the way prisoners count. They stop at four hundred and twelve. Then, smaller: “she came back”.'));
         break;
+      // the Stilled Stones: the hiding place past the settled stones
+      case 'still.enter':
+        if (calmIn('grove', s)) {
+          hint(N('A hiding place in the brambles, just big enough for a child.'), 4000);
+          this.find('sec:grove.stilled', out);
+        }
+        break;
+      case 'still.sign':
+        read(N('A board nailed to a root'), N('In careful, crooked letters: “ILO’S SPOT. NO GROWN-UPS.”'), N('The Grove kept your hiding place, even though the village around it never was.'));
+        break;
+      case 'still.tin': {
+        const paid = claim(s, 'secret:still.tin', 15);
+        if (paid) {
+          out.push({ a: 'shards', n: paid }, { a: 'sfx', id: 'unlock' });
+          read(N('A tin box'), N('Memory Shards, and a very serious list: “1. Hide. 2. Don’t laugh. 3. Win.”'));
+        } else hint(N('The tin is empty except for the list. Rule two is underlined twice.'));
+        break;
+      }
       // ------------------------------------------------ Shattered Crossing
       case 'clock.face':
         if (hasFlag(s, 'open:crossing.clockdoor')) hint(N('The great clock ticks now. Nine o’clock, held forever.'));
@@ -435,6 +487,28 @@ export class SecretEngine {
         break;
       case 'garden.mirror':
         out.push({ a: 'scene', id: 'scene:reflection' });
+        break;
+      // the Unburnt Letter
+      case 'letter.board':
+        read(
+          N('The bridge watch’s notice board'),
+          hasFlag(s, 'letter.whole')
+            ? N('“Notes for the families of the watch. Collected at dawn.” One note has come back from the ash.')
+            : N('“Notes for the families of the watch. Collected at dawn.” The notes burned with the board. Their ash is still here.'),
+        );
+        break;
+      case 'letter.ashes':
+        if (e.tag === 'fire') this.ashes(e.src, out);
+        break;
+      case 'letter.page':
+        read(N('A note in a hurried hand'), ...LETTER_TEXT);
+        break;
+      // the Chorus Crystal
+      case 'chorus.tablet':
+        read(N('A tablet by the crystal'), N('“Eight voices sang in the Chorus, one for every echo. The crystal still answers each of them.”'), N('“Only one voice could sing a duet on its own.”'));
+        break;
+      case 'chorus.crystal':
+        this.chorus(out);
         break;
       // ------------------------------------------------ the Secret Melody (crystals in two areas)
       case 'note.a':
@@ -518,6 +592,24 @@ export class SecretEngine {
         break;
       case 'ref.sapling':
         hint(hasSecret(s, 'chain:lit') ? N('The sapling holds a small lantern now. It is never allowed to go out.') : N('A sapling from the Grove. Nobody remembers planting it.'));
+        break;
+      // the Twin Bells
+      case 'bell.a':
+      case 'bell.b':
+        if (e.tag === 'blade' || e.tag === 'ghost') this.bell(e.id, out);
+        break;
+      case 'bells.plaque':
+        read(N('A plaque between the bells'), N('“Two bells, one signal. Rung together, they call everyone home.”'), N('Scratched underneath: “It takes two.”'));
+        break;
+      // the Well That Answers
+      case 'well.rim':
+        read(
+          N('The old well'),
+          hasFlag(s, 'well.awake') ? N('The water hums, very low: the same note as the sealed door in the north-east.') : N('Carved inside the rim, in letters older than the Refuge: “Knock, and it answers.”'),
+        );
+        break;
+      case 'well.depth':
+        if (e.tag === 'push') this.well(out);
         break;
       case 'zone.rain':
         break; // the game layer decides (it must never interrupt a fight)
@@ -650,6 +742,100 @@ export class SecretEngine {
     } else this.seq.organ = MELODY[0] === n ? 1 : 0;
   }
 
+  /** Each nudge once per visit. */
+  private nudge(key: string, text: string, out: SecretAction[], ms = 5000): void {
+    if (this.said.has(key)) return;
+    this.said.add(key);
+    out.push({ a: 'hint', text, ms });
+  }
+
+  /**
+   * The Unburnt Letter: only fire forged to turn back (Ember carried, Recall infused) gives
+   * the page back. Near misses explain themselves: the right carrier, the right pair in the
+   * wrong order, plain fire.
+   */
+  private ashes(src: string | undefined, out: SecretAction[]): void {
+    if (hasFlag(this.save, 'letter.whole')) return;
+    const t = this.targets('letter.ashes')[0];
+    if (src === LETTER_FUSION) {
+      setFlag(this.save, 'letter.whole');
+      if (t) t.removed = true;
+      out.push({ a: 'sfx', id: 'rewind', x: t?.x, y: t?.y }, { a: 'hint', text: N('The fire runs backwards. The ash folds itself into a page.'), ms: 4500 });
+      this.sync();
+      out.push({ a: 'read', name: N('A note in a hurried hand'), lines: [...LETTER_TEXT] });
+      this.find('sec:crossing.letter', out);
+      return;
+    }
+    if (t) t.litT = 1.2;
+    if (src?.startsWith('ember>')) this.nudge('ash.forged', N('The ashes glow brighter: forged fire. But it still only goes forward.'), out);
+    else if (src?.startsWith('recall>')) this.nudge('ash.almost', N('The ashes stir, as if they nearly remembered being paper. The fire has to be the one that turns back.'), out);
+    else this.nudge('ash.flare', N('The ashes flare, then settle. Fire only ever goes one way.'), out);
+  }
+
+  /**
+   * The Chorus Crystal sings the voice of each echo you carry (slot 1, then slot 2). Carrying
+   * the Mirror it sings with itself, a duet from one voice, and shows the Chorus.
+   */
+  private chorus(out: SecretAction[]): void {
+    const c = this.curio('chorus.crystal');
+    const x = c?.x ?? 0;
+    const y = c?.y ?? 0;
+    const carried = this.world.player.slots.filter((id): id is EchoId => !!id);
+    if (!carried.length) {
+      out.push({ a: 'hint', text: N('The crystal is silent, as if it were listening for an echo you are not carrying.'), ms: 4500 });
+      return;
+    }
+    for (const id of carried) out.push({ a: 'note', midi: CHORUS_VOICE[id], n: 0, x, y, tint: echoTint(id) });
+    if (carried.includes('mirror')) {
+      // the double: the same voice again, a fifth above
+      out.push({ a: 'note', midi: CHORUS_VOICE.mirror + 7, n: 0, x, y: y - 8, tint: echoTint('mirror') });
+      if (!hasSecret(this.save, 'sec:crossing.chorus')) {
+        out.push({ a: 'scene', id: 'scene:chorus' });
+        this.find('sec:crossing.chorus', out);
+      } else out.push({ a: 'hint', text: N('The crystal sings with itself again, softly, as if it remembered you.'), ms: 4000 });
+      return;
+    }
+    out.push({ a: 'hint', text: VOICE_TEXT[carried[0]], ms: 5500 });
+  }
+
+  /** The Twin Bells: two strikes within BELLS_WINDOW seconds call everyone home. */
+  private bell(id: string, out: SecretAction[]): void {
+    const t = this.targets(id)[0];
+    out.push({ a: 'sfx', id: 'bell', x: t?.x, y: t?.y });
+    if (t) t.litT = 0.8;
+    if (hasFlag(this.save, 'bells.rung')) return;
+    const now = this.world.time;
+    this.rang[id] = now;
+    const other = this.rang[id === 'bell.a' ? 'bell.b' : 'bell.a'];
+    if (other !== undefined && now - other <= BELLS_WINDOW) {
+      setFlag(this.save, 'bells.rung');
+      for (const b of this.targets('bell.')) {
+        b.lit = true;
+        setFlag(this.save, `lit:${b.sid}`);
+      }
+      out.push({ a: 'scene', id: 'scene:bells' });
+      this.find('sec:refuge.bells', out);
+      return;
+    }
+    this.nudge('bell.alone', N('The bell rings alone. Across the path, its twin stays silent.'), out, 4000);
+  }
+
+  /** The Well That Answers: a Pulse wakes what sleeps at the bottom (once; later it only hums back). */
+  private well(out: SecretAction[]): void {
+    const t = this.targets('well.depth')[0];
+    const x = t?.x ?? 0;
+    const y = t?.y ?? 0;
+    out.push({ a: 'note', midi: 45, n: 0, x, y, tint: 0xa98cff });
+    if (!setFlag(this.save, 'well.awake')) return;
+    out.push({ a: 'sfx', id: 'hum', x, y }, { a: 'refresh' });
+    out.push({
+      a: 'read',
+      name: N('The old well'),
+      lines: [N('Far below, something answers the knock: one deep note, then light rising through the water.'), N('A bucket comes up on its own. In it, Memory Shards and a stone of dark slate that hums.')],
+    });
+    this.find('sec:refuge.well', out);
+  }
+
   // ------------------------------------------------------------------ after scenes and memories
 
   /** An Echo Memory finished playing (first time or not). */
@@ -686,6 +872,19 @@ export class SecretEngine {
     if (id === 'scene:seal' || id === 'scene:regret' || id === 'scene:ninth') out.push({ a: 'refresh' });
     this.chains(out);
     this.sync();
+    return out;
+  }
+
+  /**
+   * A boss fell. In its area the anomalies quiet down: the violet motes and mist fade and the
+   * Stilled Stones settle into a path. The decor reads the same thing from the save on reload.
+   */
+  onBoss(id: string): SecretAction[] {
+    const out: SecretAction[] = [];
+    if (anomalyBoss(this.area) !== id) return out;
+    for (const p of this.world.props) if (p instanceof SettleSteps) p.settle(this.world);
+    out.push({ a: 'calm' }, { a: 'refresh' });
+    out.push({ a: 'hint', text: this.area === 'grove' ? N('The Grove feels quieter. Near where you woke, stones settle into the water.') : N('The violet mist thins. The Crossing breathes a little easier.'), ms: 6000 });
     return out;
   }
 

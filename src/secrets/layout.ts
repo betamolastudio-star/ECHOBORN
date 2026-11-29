@@ -17,7 +17,7 @@ export type PropSpec =
   | { k: 'curio'; id: string; at: [number, number]; frame: string; solid?: boolean; hw?: number; hh?: number; prompt?: string; when?: Cond }
   | { k: 'relic'; id: string; at: [number, number]; when?: Cond }
   | { k: 'wire'; id: string; at: [number, number]; size: [number, number]; repeat?: boolean; when?: Cond }
-  | { k: 'target'; id: string; at: [number, number]; accepts: EchoTag[]; frame: string; solid?: boolean; hw?: number; hh?: number; when?: Cond }
+  | { k: 'target'; id: string; at: [number, number]; accepts: EchoTag[]; frame: string; solid?: boolean; hw?: number; hh?: number; cool?: number; when?: Cond }
   | { k: 'wall'; group: string; at: [number, number]; style: WallStyle }
   | { k: 'micro'; id: string; at: [number, number]; size: [number, number]; chance: number; cooldown: number };
 
@@ -27,7 +27,8 @@ export interface DecorSpec {
   at: [number, number];
   /** Depth offset (px) relative to the base y; negative draws behind things standing at the same row. */
   depth?: number;
-  anim?: 'bob' | 'flicker' | 'sway' | 'hover' | 'clock' | 'pulse' | 'drift' | 'spark';
+  /** 'fracture': violet motes where the Fracture is loose (gone once the area's boss falls). */
+  anim?: 'bob' | 'flicker' | 'sway' | 'hover' | 'clock' | 'pulse' | 'drift' | 'spark' | 'fracture';
   /** Animation parameter (the clock's stopped hour, a phase...). */
   p?: number;
   glow?: number;
@@ -122,6 +123,44 @@ export const NOTES: Record<string, { n: number; midi: number; area: string; at: 
 };
 export const MELODY = [1, 2, 3, 4, 3, 2];
 
+/** The Unburnt Letter: the bridge watch's board and the ash under it (Crossing, by the Knight's island). */
+export const LETTER_BOARD: [number, number] = [23.4, 8.2];
+export const LETTER_ASHES: [number, number] = [24.7, 9.1];
+/** The fusion that gives the letter back: Ember carried, Recall infused (Phoenix Trace). */
+export const LETTER_FUSION = 'ember>recall';
+
+/** The Chorus Crystal on the Warden's island, and the voice it gives each echo (MIDI, D dorian). */
+export const CHORUS_AT: [number, number] = [57.2, 16.6];
+export const CHORUS_VOICE: Record<string, number> = { ember: 62, blink: 64, pulse: 65, mirror: 67, thorn: 69, anchor: 71, orbit: 72, recall: 74 };
+/** Where the Chorus stands around its crystal in "scene:chorus": eight voices, then the empty ninth place. */
+export function chorusSlots(): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = ((60 + i * 17.5) * Math.PI) / 180;
+    out.push([Math.round((CHORUS_AT[0] + 2.8 * Math.cos(a)) * 100) / 100, Math.round((CHORUS_AT[1] + 1.8 * Math.sin(a)) * 100) / 100]);
+  }
+  return out;
+}
+
+/** The Twin Bells south of the Heart: rung within BELLS_WINDOW seconds of each other. */
+export const BELLS: [string, number, number][] = [
+  ['bell.a', 22, 27.3],
+  ['bell.b', 28, 27.3],
+];
+export const BELLS_WINDOW = 0.45;
+
+/** The Well That Answers: the old well by the plaza (the building sits at 19, 25). */
+export const WELL_AT: [number, number] = [19, 24.7];
+
+/** Where the Fracture shows (violet motes) until the area's boss falls. */
+const ANOMALIES: Record<string, { boss: string; at: [number, number][] }> = {
+  grove: { boss: 'rootbound', at: [[14, 40], [26.6, 16], [50.4, 27.2], [40.4, 27]] },
+  crossing: { boss: 'knight', at: [[24.4, 27], [36.2, 33.4], [30.4, 19.4], [45.5, 43.4]] },
+};
+/** True once the boss of an area has fallen: its anomalies quiet down (motes, mist, the stones). */
+export const calmIn = (area: string, s: SaveData): boolean => !!ANOMALIES[area] && s.bosses.includes(ANOMALIES[area].boss);
+export const anomalyBoss = (area: string): string | undefined => ANOMALIES[area]?.boss;
+
 export function propsFor(area: string, save: SaveData): PropSpec[] {
   if (area === 'grove') return groveProps(save);
   if (area === 'crossing') return crossingProps();
@@ -152,6 +191,10 @@ function groveProps(_save: SaveData): PropSpec[] {
     { k: 'curio', id: 'pond.stone', at: [43, 33], frame: 'pondStone', solid: true, hw: 5, hh: 3, prompt: N('Read') },
     { k: 'curio', id: 'pond.note', at: [33, 33], frame: 'carving', solid: true, hw: 5, hh: 3, prompt: N('Read') },
     { k: 'relic', id: 'relic:moon.ring', at: [32.4, 34.6], when: relicFree('relic:moon.ring') },
+    // the Stilled Stones: the hiding place across the little pond (the stones are a SettleSteps)
+    { k: 'wire', id: 'still.enter', at: [14, 42.9], size: [1.5, 1.1] },
+    { k: 'curio', id: 'still.sign', at: [13.1, 42], frame: 'hideSign', prompt: N('Read') },
+    { k: 'curio', id: 'still.tin', at: [15.2, 42.2], frame: 'tin', prompt: N('Open') },
     // the Forgotten Camp
     { k: 'curio', id: 'camp.diary', at: [57, 19.4], frame: 'diary2', prompt: N('Read') },
     { k: 'curio', id: 'camp.pack', at: [62, 21], frame: 'pack', solid: true, hw: 4, hh: 3, prompt: N('Search') },
@@ -222,6 +265,13 @@ function crossingProps(): PropSpec[] {
     { k: 'curio', id: 'vista.stone', at: [56.5, 41.4], frame: 'spyglass', solid: true, hw: 5, hh: 3, prompt: N('Look out') },
     // the Impossible Reflection
     { k: 'curio', id: 'garden.mirror', at: [4, 29], frame: 'mirror', solid: true, hw: 6, hh: 3 },
+    // the Unburnt Letter: the bridge watch's notice board, and the ash only one fusion can unburn
+    { k: 'curio', id: 'letter.board', at: LETTER_BOARD, frame: 'noticeBoard', solid: true, hw: 6, hh: 3, prompt: N('Read') },
+    { k: 'target', id: 'letter.ashes', at: LETTER_ASHES, accepts: ['fire'], frame: 'ashes', solid: false, hw: 7, hh: 5, when: not(flag('letter.whole')) },
+    { k: 'curio', id: 'letter.page', at: LETTER_ASHES, frame: 'letterPage', prompt: N('Read'), when: flag('letter.whole') },
+    // the Chorus Crystal: it answers the echo you carry
+    { k: 'curio', id: 'chorus.crystal', at: CHORUS_AT, frame: 'chorusCrystal', solid: true, hw: 6, hh: 4, prompt: N('Listen') },
+    { k: 'curio', id: 'chorus.tablet', at: [53.3, 16.3], frame: 'tablet', solid: true, hw: 5, hh: 3, prompt: N('Read') },
     // the Secret Melody
     { k: 'curio', id: 'note.e', at: NOTES['note.e'].at, frame: 'note3', prompt: N('Listen') },
     { k: 'curio', id: 'note.f', at: NOTES['note.f'].at, frame: 'note4', prompt: N('Listen') },
@@ -244,6 +294,12 @@ function refugeProps(): PropSpec[] {
     { k: 'relic', id: 'relic:blueprint', at: [5.6, 13.2], when: and(flag('drawer.open'), mem('mem:refuge.regret'), relicFree('relic:blueprint')) },
     // the Islet
     { k: 'relic', id: 'relic:figurine', at: [42, 32], when: relicFree('relic:figurine') },
+    // the Twin Bells: struck together (a blade, a double's blade) they call everyone home
+    ...BELLS.map(([id, x, y]): PropSpec => ({ k: 'target', id, at: [x, y], accepts: ['blade', 'ghost'], frame: 'signalBell', solid: true, hw: 4, hh: 3, cool: 0.15 })),
+    { k: 'curio', id: 'bells.plaque', at: [23.6, 28.4], frame: 'plaque', prompt: N('Read') },
+    // the Well That Answers: a knock (Pulse) wakes what is at the bottom
+    { k: 'target', id: 'well.depth', at: WELL_AT, accepts: ['push'], frame: '', solid: false, hw: 10, hh: 8 },
+    { k: 'curio', id: 'well.rim', at: [19, 26.1], frame: '', hw: 9, hh: 3, prompt: N('Look') },
     // the Secret Melody: the silent organ and its score
     { k: 'curio', id: 'ref.score', at: [12, 20], frame: 'scoreStone', solid: true, hw: 5, hh: 3, prompt: N('Read') },
     ...[1, 2, 3, 4].map((n): PropSpec => ({ k: 'curio', id: `organ.k${n}`, at: [12.5 + n, 21.4], frame: `organKey${n}`, solid: true, hw: 4, hh: 3, prompt: N('Play') })),
@@ -328,9 +384,19 @@ function groveDecor(save: SaveData): DecorSpec[] {
     // the Silent Pond: reeds
     { frame: 'reeds', at: [42.4, 32.4] },
     { frame: 'reeds', at: [42.6, 36.2], flip: true },
+    // the Stilled Stones: a hiding place in the brambles, a child's chalk count on a root
+    { frame: 'chalkCount', at: [13.8, 43.1], flat: true },
+    { frame: 'reeds', at: [12.6, 38.6] },
   ];
   if (lit) out.push({ frame: 'hollowGlow', at: [13, 29.6], glow: 0xffc070, anim: 'flicker', depth: 100000 });
+  out.push(...anomalyDecor('grove', save));
   return out;
+}
+
+/** Violet motes where the Fracture is loose; once the area's boss falls they are gone. */
+function anomalyDecor(area: string, save: SaveData): DecorSpec[] {
+  if (calmIn(area, save)) return [];
+  return (ANOMALIES[area]?.at ?? []).map((at, i): DecorSpec => ({ frame: '', at, anim: 'fracture', p: i * 1.7 }));
 }
 
 const CLOCKS: [number, number, number][] = [
@@ -371,10 +437,12 @@ function crossingDecor(save: SaveData): DecorSpec[] {
     { frame: 'scorch', at: [30.4, 19.6], flat: true },
     { frame: 'scorch', at: [20.4, 5.6], flat: true, flip: true },
     { frame: 'brokenStatue', at: [38.6, 45.6] },
-    { frame: 'walledDoor', at: [24.4, 27.4], glow: 0xa98cff, anim: 'pulse' },
+    // the walled door's violet light dims to a warm glow once the Knight is at rest
+    calmIn('crossing', save) ? { frame: 'walledDoor', at: [24.4, 27.4], glow: 0xffc890, alpha: 0.95 } : { frame: 'walledDoor', at: [24.4, 27.4], glow: 0xa98cff, anim: 'pulse' },
     { frame: 'chalk', at: [36.2, 33.6], flat: true },
     { frame: 'puddle', at: [30, 31.4], flat: true },
   ];
+  out.push(...anomalyDecor('crossing', save));
   return out;
 }
 
@@ -394,6 +462,10 @@ function refugeDecor(save: SaveData): DecorSpec[] {
   });
   if (hasSecret(save, 'sec:grove.hollowtree')) out.push({ frame: hasSecret(save, 'chain:lit') ? 'saplingLit' : 'sapling', at: [11, 5.6], glow: hasSecret(save, 'chain:lit') ? 0xffc070 : undefined, anim: hasSecret(save, 'chain:lit') ? 'flicker' : 'sway' });
   if (hasFlag(save, 'heart.sings')) out.push({ frame: 'heartRing', at: [25, 20.6], glow: 0xc8a8ff, anim: 'pulse', flat: true });
+  // the well hums violet once something at its bottom has answered
+  if (hasFlag(save, 'well.awake')) out.push({ frame: '', at: [19, 24.2], glow: 0xa98cff, anim: 'pulse' });
+  // the letter from the bridge watch, kept beside the crystal Lyra watches
+  if (save.story.seen.includes('talk:lyra.sec.letter')) out.push({ frame: 'letterKept', at: [29.1, 21.1], depth: 3 });
   return out;
 }
 

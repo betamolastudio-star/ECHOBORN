@@ -78,6 +78,20 @@ const SHOTS = [
   { name: 'refuge-organ', q: 'area=refuge&at=15,23' },
   { name: 'refuge-forge', q: 'area=refuge&at=10,16' },
   { name: 'refuge-islet', q: 'area=refuge&at=42,29' },
+  // second wave: five more secrets and the anomalies that quiet down after a boss
+  { name: 'grove-stilled-loose', q: 'area=grove&at=14,37', wait: 1600, save: { bosses: ['knight'] } },
+  { name: 'grove-stilled-calm', q: 'area=grove&at=14,37' },
+  { name: 'grove-hideout', q: 'area=grove&at=14,42', wait: 4200 },
+  { name: 'crossing-letter', q: 'area=crossing&at=23,10', wait: 4200 },
+  { name: 'crossing-letter-whole', q: 'area=crossing&at=23,10', save: { world: { flags: ['letter.whole'] } } },
+  { name: 'crossing-chorus', q: 'area=crossing&at=55,18', wait: 2600 },
+  { name: 'crossing-chorus-mirror', q: 'area=crossing&at=55,18', wait: 2600, save: { slots: ['mirror', 'pulse'] } },
+  { name: 'crossing-door-loose', q: 'area=crossing&at=27,29', wait: 1600, save: { bosses: ['rootbound'], encounters: ['ember', 'meadow', 'hollow', 'rootbound', 'c:moths', 'c:court', 'c:warden'] } },
+  { name: 'crossing-door-calm', q: 'area=crossing&at=27,29', wait: 1600 },
+  { name: 'refuge-bells', q: 'area=refuge&at=25,29' },
+  { name: 'refuge-bells-rung', q: 'area=refuge&at=25,29', save: { world: { flags: ['bells.rung', 'lit:bell.a', 'lit:bell.b'] } } },
+  { name: 'refuge-well-awake', q: 'area=refuge&at=19,28', save: { world: { flags: ['well.awake'] } } },
+  { name: 'refuge-letter-kept', q: 'area=refuge&at=29,23', save: { story: { seen: ['scene:prologue', 'scene:wake', 'scene:lyra', 'scene:orren', 'scene:lyra.refuge', 'talk:lyra.sec.letter'] } } },
 ];
 
 for (const s of SHOTS) {

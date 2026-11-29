@@ -14,7 +14,7 @@ import type { DecorSpec } from '../secrets/layout.ts';
 import { ECHOES } from '../sim/echo/data.ts';
 import type { EchoId } from '../sim/echo/types.ts';
 import type { Prop } from '../sim/props.ts';
-import { Curio, EchoTarget, GhostSpan, ReflectBridge, RelicProp, SecretWall, Sleeper, Wisp } from '../sim/secrets.ts';
+import { Curio, EchoTarget, GhostSpan, ReflectBridge, RelicProp, SecretWall, SettleSteps, Sleeper, Wisp } from '../sim/secrets.ts';
 import { TileMap } from '../sim/TileMap.ts';
 import type { World } from '../sim/World.ts';
 import { buildCrossingRows } from '../world/crossingMap.ts';
@@ -165,6 +165,11 @@ export class SecretsView {
             if (Math.random() < 0.3) this.k.sfx('tink', d.x, d.y);
           }
           break;
+        case 'fracture':
+          // the Fracture still loose here: violet motes rising, now and then a small tear of light
+          if (Math.random() < dt * 2.2) this.k.spark(d.x + (Math.random() - 0.5) * 18, d.y - 2 - Math.random() * 8, 0xb48cff, 1, 16);
+          if (Math.random() < dt * 0.25) this.k.ring(d.x, d.y - 4, 0xa98cff, 2, 12, 0.5);
+          break;
       }
       if (sp.fadeIn) {
         const [x0, y0, x1, y1] = sp.fadeIn;
@@ -230,6 +235,7 @@ export class SecretsView {
       return p.tiles.map(([tx, ty]) => s.add.image(tx * TILE + 8, ty * TILE + 8, 'secrets', frame).setDepth(D_DECAL + 3));
     }
     if (p instanceof Sleeper) return [s.add.image(p.x, p.y + 14, 'secrets', 'sleeper0').setOrigin(0.5, 1).setDepth(p.y + 14)];
+    if (p instanceof SettleSteps) return p.tiles.map(([tx, ty]) => s.add.image(tx * TILE + 8, ty * TILE + 12, 'secrets', 'stepStone').setOrigin(0.5, 1).setDepth(ty * TILE + 4));
     return null;
   }
 
@@ -248,7 +254,14 @@ export class SecretsView {
       if (v[0]) {
         const alt = `${p.frame}${p.state === 'open' ? 'Open' : p.state === 'fig' ? 'Fig' : ''}`;
         if (p.state && this.k.scene.textures.get('secrets').has(alt)) v[0].setFrame(alt);
-        v[1].setAlpha(p.state === 'lit' ? 0.5 + Math.sin(t * 5) * 0.1 : p.frame.startsWith('note') ? 0.14 + Math.sin(t * 2 + p.x) * 0.08 : 0);
+        if (p.frame === 'chorusCrystal') {
+          // it glows in the colour of the echo you carry: what it would sing, for players without sound
+          const id = this.k.world.player.slots[0] ?? this.k.world.player.slots[1];
+          const tint = id ? parseInt(ECHOES[id].color.slice(1), 16) : 0x9a90b8;
+          v[1].setTint(tint).setAlpha(0.2 + Math.sin(t * 2.4) * 0.1);
+          v[0].setTint(id ? 0xffffff : 0xb8b0c8);
+        } else if (p.frame === 'letterPage') v[1].setTint(0xffd8a0).setAlpha(0.22 + Math.sin(t * 3) * 0.08);
+        else v[1].setAlpha(p.state === 'lit' ? 0.5 + Math.sin(t * 5) * 0.1 : p.frame.startsWith('note') ? 0.14 + Math.sin(t * 2 + p.x) * 0.08 : 0);
       }
       this.k.prompt(p.x, p.y - p.hh - (v[0] ? (v[0].height || 12) : 10) - 2, p);
       return true;
@@ -277,8 +290,16 @@ export class SecretsView {
         v[0].setScale(1 + dance * 0.12, 1 - dance * 0.12 + (on ? 0.04 * Math.sin(t * 4) : 0));
         v[0].angle = this.danceT >= 0 ? Math.sin(this.danceT * 4.5 + p.x) * 12 : 0;
       } else if (p.frame === 'gears') v[0].angle = this.clockRunT >= 0 ? -this.clockRunT * 300 : 0;
+      else if (p.frame === 'signalBell') {
+        // a ribbon once they have called everyone home; a swing whenever one is struck
+        v[0].setFrame(p.lit ? 'signalBellOn' : 'signalBell');
+        v[0].angle = p.litT > 0 ? Math.sin(t * 16) * 10 * Math.min(1, p.litT / 0.8) : 0;
+        v[1].setAlpha(0);
+        return true;
+      }
       const tint = p.frame === 'lampCrystal' ? 0x9fe8ff : p.frame.startsWith('mush') ? 0xc7a4ff : 0xffc070;
       v[1].setTint(tint).setAlpha(on ? 0.4 + Math.sin(t * 7 + p.x) * 0.06 : 0);
+      if (p.frame === 'ashes' && p.litT > 0 && Math.random() < 0.3) this.k.spark(p.x + (Math.random() - 0.5) * 12, p.y - 2, 0xffa860, 1, 18);
       return true;
     }
     if (p instanceof SecretWall) {
@@ -330,6 +351,29 @@ export class SecretsView {
       if (p.state === 'called') this.k.gTop.lineStyle(1, 0xffb3d9, 0.8).strokeRect(p.x - p.hw, p.y - p.hh, p.hw * 2, (p.hh * 2 * p.calledT) / 2.6);
       return true;
     }
+    if (p instanceof SettleSteps) {
+      // trembling in the air while the Fracture is loose; once settled, they sit on the water
+      p.tiles.forEach(([tx, ty], i) => {
+        const im = v[i];
+        if (!im) return;
+        const bx = tx * TILE + 8;
+        const by = ty * TILE + 12;
+        if (!p.settled) {
+          const jitter = Math.floor(t * 7 + i * 3) % 9 === 0 ? (i % 2 ? 1 : -1) : 0;
+          im.setPosition(bx + jitter, by - 10 + Math.sin(t * 1.4 + i * 1.3) * 1.6).setTint(0xc8b4ff).setAlpha(0.92).setDepth(ty * TILE + 14);
+          if (Math.random() < 0.02) this.k.spark(bx, by - 8, 0xb48cff, 1, 12);
+        } else {
+          const k = Math.min(1, p.settleT / 0.5);
+          im.setPosition(bx, by - 10 * (1 - k) * (1 - k)).clearTint().setAlpha(1).setDepth(ty * TILE + 4);
+          // a small splash as each stone lands (only when it lands in front of you)
+          if (k >= 1 && p.settleT < 5 && !this.splashed.has(im)) {
+            this.splashed.add(im);
+            this.k.puff(bx, by - 2, 3);
+          }
+        }
+      });
+      return true;
+    }
     if (p instanceof Sleeper) {
       let frame = `sleeper${Math.floor(t * 0.8) % 2}`;
       let flip = false;
@@ -355,9 +399,38 @@ export class SecretsView {
   }
 
   private sneezed = false;
+  private splashed = new WeakSet<Phaser.GameObjects.Image>();
+  /** True while "scene:chorus" sings (its timed notes check it, so a skip silences them). */
+  chorusLive = false;
+
+  /** A small speech bubble (? ! … ♪) over someone in the world; needs the 'emotes' texture. */
+  bubble(x: number, y: number, icon: string, life = 1.8): void {
+    const s = this.k.scene;
+    if (!s.textures.exists('emotes') || !s.textures.get('emotes').has(icon)) return;
+    const b = s.add.image(x, y, 'emotes', icon).setOrigin(0.5, 1).setDepth(D_TOP + 6).setScale(0.2);
+    this.k.push({ obj: b, t: 0, life, step: (o, k) => (o.obj as Phaser.GameObjects.Image).setScale(Math.min(1, 0.2 + o.t * 6)).setAlpha(k > 0.8 ? (1 - k) * 5 : 1) });
+  }
+
+  /** The empty ninth place in the Chorus: an outline that flickers, then is wiped away. */
+  ninthGhost(x: number, y: number): void {
+    const s = this.k.scene;
+    const im = s.add.image(x, y + 6, 'chars', s.textures.get('chars').has('keeper0') ? 'keeper0' : '__BASE').setOrigin(0.5, 1).setTint(0xffffff).setAlpha(0).setDepth(y + 5).setBlendMode(Phaser.BlendModes.ADD);
+    this.k.push({
+      obj: im,
+      t: 0,
+      life: 1.6,
+      step: (o, k) => {
+        const img = o.obj as Phaser.GameObjects.Image;
+        // it almost appears... and something wipes it from the top down
+        img.setAlpha(k < 0.5 ? (Math.floor(o.t * 14) % 2 ? 0.35 : 0.15) : 0.35 * (1 - (k - 0.5) * 2));
+        if (k >= 0.5) img.setCrop(0, (k - 0.5) * 2 * img.height, img.width, img.height);
+      },
+    });
+    this.k.spark(x, y - 10, 0xffffff, 4, 20);
+  }
 
   private isOurs(p: Prop): boolean {
-    return p instanceof Curio || p instanceof RelicProp || p instanceof EchoTarget || p instanceof SecretWall || p instanceof Wisp || p instanceof ReflectBridge || p instanceof GhostSpan || p instanceof Sleeper;
+    return p instanceof Curio || p instanceof RelicProp || p instanceof EchoTarget || p instanceof SecretWall || p instanceof Wisp || p instanceof ReflectBridge || p instanceof GhostSpan || p instanceof Sleeper || p instanceof SettleSteps;
   }
 
   private sneeze(p: Sleeper): void {
@@ -753,6 +826,7 @@ export class SecretsView {
 
   /** Ends every stage effect (a scene finished or was skipped). Rain keeps falling and fades. */
   reset(): void {
+    this.chorusLive = false;
     if (this.rainState === 'frozen') this.rainResume();
     this.grade(false);
     this.orbitEchoes(false);
@@ -766,6 +840,7 @@ export class SecretsView {
 
   /** The scene is going away: drop every object without touching anything else (safe twice). */
   destroy(): void {
+    this.chorusLive = false;
     this.rainState = 'off';
     this.overlay?.destroy();
     this.overlay = null;

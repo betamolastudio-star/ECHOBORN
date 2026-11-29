@@ -36,8 +36,9 @@ import { Keepsake, MemoryEcho, StoryNpc } from '../sim/story.ts';
 import { lyraSpot } from '../story/place.ts';
 import { meet } from '../story/state.ts';
 import { SecretEngine, type SecretAction } from '../secrets/engine.ts';
-import { decorFor } from '../secrets/layout.ts';
+import { calmIn, CHORUS_AT, CHORUS_VOICE, decorFor } from '../secrets/layout.ts';
 import { visit } from '../secrets/state.ts';
+import { secretTalk } from '../secrets/talks.ts';
 import { chainToast, foundToast, relicToast } from '../ui/SecretsUI.ts';
 import { collection } from '../ui/SecretsUI.ts';
 import { secretById } from '../secrets/data.ts';
@@ -124,6 +125,8 @@ export class GameScene extends Phaser.Scene {
   private snoreT = 0;
   /** The Ninefold Seal's distant melody: next note and when. */
   private humT = 0;
+  /** Seconds to the Chorus Crystal's next note. */
+  private chorusT = 0;
   private humStep = 0;
   /** The secret scene playing now (a second request for it is ignored). */
   private secretPlaying: string | null = null;
@@ -221,6 +224,8 @@ export class GameScene extends Phaser.Scene {
     this.view.shakeEnabled = save.settings.shake;
     this.view.onBossIntro = (name) => ui.banner(name);
     this.view.secrets.setDecor(decorFor(areaId, save));
+    // after the area's boss the Fracture is quieter here: thinner mist, gentler drift
+    this.view.setCalm(calmIn(areaId, save), true);
     this.view.secrets.owned = () => [...this.area.world.player.owned];
     this.view.secrets.onRainEnd = () => {
       audio.rain(false);
@@ -564,6 +569,13 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'bossDefeated':
         if (!save.bosses.includes(e.id)) save.bosses.push(e.id);
+        // Phase 7: the area's anomalies quiet down now; the line about it waits for the boss's own beats
+        if (this.secrets) {
+          const acts = this.secrets.onBoss(e.id);
+          this.runSecretActions(acts.filter((a) => a.a !== 'hint'));
+          const later = acts.filter((a) => a.a === 'hint');
+          if (later.length) this.queueBeat(async () => this.runSecretActions(later));
+        }
         if (BOSS_SHARDS[e.id] && e.id !== 'archivist') {
           const paid = claim(save, `boss:${e.id}`, BOSS_SHARDS[e.id]);
           if (paid) ui.hint(L('+{n} Memory Shards', { n: paid }), 3000);
@@ -635,7 +647,7 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'secret':
-        this.onSecret(e.kind, e.id, e.tag);
+        this.onSecret(e.kind, e.id, e.tag, e.src);
         break;
       case 'micro':
         this.onMicro(e.id);
@@ -653,7 +665,7 @@ export class GameScene extends Phaser.Scene {
     return this.area.world.enemies.some((e) => e.active && !e.dead && !e.passive);
   }
 
-  private onSecret(kind: 'curio' | 'relic' | 'zone' | 'echo', id: string, tag?: string): void {
+  private onSecret(kind: 'curio' | 'relic' | 'zone' | 'echo', id: string, tag?: string, src?: string): void {
     if (!this.secrets) return;
     const { save } = this.s;
     // the rain over the quiet pool: once, after the hollow, never during a fight
@@ -661,7 +673,7 @@ export class GameScene extends Phaser.Scene {
       if (!hasSeen(save, 'scene:rain') && save.encounters.includes('hollow') && !this.fighting() && !this.director.busy && !this.view.secrets.raining) this.queueSecret('scene', 'scene:rain');
       return;
     }
-    this.runSecretActions(this.secrets.handle({ kind, id, tag }));
+    this.runSecretActions(this.secrets.handle({ kind, id, tag, src }));
   }
 
   private runSecretActions(acts: SecretAction[]): void {
@@ -717,10 +729,13 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'note':
           audio.note(a.midi, a.x, a.y);
-          this.view.secrets.note(a.x, a.y, a.n, [0x9fe8ff, 0xc7a4ff, 0xffb3d9, 0xe8cf7e][Math.max(0, a.n - 1)] ?? 0xc7a4ff);
+          this.view.secrets.note(a.x, a.y, a.n, a.tint ?? [0x9fe8ff, 0xc7a4ff, 0xffb3d9, 0xe8cf7e][Math.max(0, a.n - 1)] ?? 0xc7a4ff);
           break;
         case 'trace':
           this.view.secrets.trace();
+          break;
+        case 'calm':
+          this.view.setCalm(true);
           break;
       }
     }
@@ -1149,6 +1164,24 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+    // the Chorus Crystal sings, now and then, the voice of the echo you carry (its glow shows it too);
+    // carrying the Mirror it sings with itself, the same note twice
+    if (this.area.id === 'crossing' && !this.fighting()) {
+      const cx = CHORUS_AT[0] * TILE + 8;
+      const cy = CHORUS_AT[1] * TILE + 8;
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      this.chorusT -= 1 / 60;
+      const id = p.slots[0] ?? p.slots[1];
+      if (d < 120 && this.chorusT <= 0 && id) {
+        this.chorusT = 2.2;
+        const k = 1 - d / 120;
+        const pan = Math.max(-0.7, Math.min(0.7, (cx - p.x) / 220));
+        const mirror = p.slots.includes('mirror');
+        this.s.audio.far(CHORUS_VOICE[mirror ? 'mirror' : id], 0.08 * k, pan);
+        if (mirror) this.time.delayedCall(260, () => this.s.audio.far(CHORUS_VOICE.mirror + 7, 0.07 * k, pan));
+        this.view.secrets.note(cx, cy, 0, parseInt(ECHOES[mirror ? 'mirror' : id].color.slice(1), 16));
+      }
+    }
     if (this.area.id === 'grove' && Math.abs(p.x - 67.5 * TILE) < 140 && Math.abs(p.y - 42 * TILE) < 90) {
       this.snoreT -= 1 / 60;
       if (this.snoreT <= 0) {
@@ -1212,6 +1245,13 @@ export class GameScene extends Phaser.Scene {
       if (area === 'refuge' && st.met.includes('orren') && !hasSeen(save, 'scene:lyra.refuge')) return void this.director.play(SCENES['scene:lyra.refuge']);
       if (choice && TALKS[`talk:lyra.after.${choice}`] && !hasSeen(save, `talk:lyra.after.${choice}`)) return void this.director.talk(`talk:lyra.after.${choice}`);
     }
+    // Phase 7: a word about what you found, once per discovery (the letter stays by Lyra's crystal)
+    const sec = secretTalk(who, save, area);
+    if (sec)
+      return void this.director.talk(sec).then(() => {
+        if (sec === 'talk:lyra.sec.letter' && this.area.id === 'refuge') this.view.secrets.setDecor(decorFor('refuge', save));
+        this.persist(true);
+      });
     void this.director.line(idleLine(who, { area, keys: save.keys.length, choice, archivist: st.archivist }));
   }
 

@@ -15,7 +15,7 @@ Cosa conta per questa fase (citazioni dalla documentazione):
 
 | Tema | Scelta nella Fase 7 |
 |---|---|
-| Peso | Bundle principale **1,84 MB** (circa 530 KB gzip), era 1,65 MB. Il prologo resta un chunk separato di 6,7 KB. Nessun file audio o immagine: tutta l'arte nuova è generata in codice all'avvio |
+| Peso | Bundle principale **1,88 MB** (circa 542 KB gzip) dopo la seconda ondata, era 1,65 MB nella Fase 6. Il prologo resta un chunk separato di 6,7 KB. Nessun file audio o immagine: tutta l'arte nuova è generata in codice all'avvio |
 | Primo minuto e caricamento | Invariati: una partita nuova parte nella Grove. I segreti non aggiungono schermate, menu o passaggi prima del primo `gameplayStart` |
 | Cinematiche facoltative | Nessuna parte durante un combattimento: la scena aspetta la fine dello scontro. Sono trattate come pausa (`gameplayStop`/`gameplayStart`) come quelle della Fase 6, ed è sempre una nostra deduzione dalla regola "every game break". Tutte si saltano con Esc o con il pulsante Skip, anche al tocco |
 | Repliche dall'Archivio | Una scena rivista dall'Archivio è una pausa del gioco (`gameplayStop`), avviata dal giocatore |
@@ -84,7 +84,7 @@ La pagina indice `docs.crazygames.com/` non era raggiungibile (errore DNS); le a
 ## Stato dei requisiti tecnici
 | Requisito | Stato |
 |---|---|
-| Download iniziale ≤ 20 MB (homepage mobile), ≤ 50 MB in generale | ✅ Fase 7: JS 1,84 MB (530 KB gzip), più il chunk del prologo di 6,7 KB e CSS e font. Zip di upload rigenerato: 545 KB, 8 file, 1,9 MB estratti |
+| Download iniziale ≤ 20 MB (homepage mobile), ≤ 50 MB in generale | ✅ Fase 7: JS 1,88 MB (542 KB gzip), più il chunk del prologo di 6,7 KB e CSS e font. Zip di upload rigenerato: 557 KB, 8 file, 1,94 MB estratti |
 | ≤ 1.500 file, ≤ 250 MB | ✅ 8 file |
 | Percorsi relativi | ✅ `base: './'` |
 | Build compressa | ⏳ Brotli o Gzip si applicano al momento del caricamento su CrazyGames |

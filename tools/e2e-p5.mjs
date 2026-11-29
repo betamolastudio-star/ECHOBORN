@@ -23,6 +23,24 @@ const SAVE = 'echoborn.save.v1';
 const ready = (page, area) => page.waitForFunction((a) => window.__echoborn?.area?.id === a && !document.querySelector('.fade.on'), area, { timeout: 120000 });
 const player = (page) => page.evaluate(() => { const p = window.__echoborn.world.player; return { x: p.x, y: p.y, hp: p.hp, state: p.state, res: p.resonance }; });
 const kill = (page) => page.evaluate(() => { const p = window.__echoborn.world.player; p.iframes = 0; p.receiveHit(window.__echoborn.world, { dmg: 99, team: 'enemy', sx: p.x + 10, sy: p.y, knock: 0 }); });
+// The simulation slows down with the frame rate (60 ticks/s at most 8 per frame), so on a slow machine a death,
+// its fade and the respawn take much longer in real time: wait on conditions, never on fixed times.
+const respawned = (page, ms = 120000) =>
+  page
+    .waitForFunction(() => {
+      const e = window.__echoborn;
+      const p = e?.world?.player;
+      return !!p && p.state !== 'dead' && p.hp > 0 && !p.frozen && !e.scene.cinematic && !document.querySelector('.fade.on');
+    }, null, { timeout: ms })
+    .then(() => true)
+    .catch(() => false);
+/** Holds a key until the hero has moved `px` pixels along x (or the time runs out). */
+async function walkUntilMoved(page, key, px, ms = 20000) {
+  const x0 = (await player(page)).x;
+  await page.keyboard.down(key);
+  await page.waitForFunction(([x0, px]) => Math.abs(window.__echoborn.world.player.x - x0) > px, [x0, px], { timeout: ms }).catch(() => {});
+  await page.keyboard.up(key);
+}
 const watch = (page, tag) => {
   page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${tag}: ${m.text()}`));
@@ -101,8 +119,13 @@ const check = (name, ok, detail) => {
   // released: the stick hides and the movement input is zero (position alone can be moved by a hit)
   const rel = await page.evaluate(() => ({ on: document.querySelector('.stick')?.classList.contains('on'), move: window.__echoborn.scene.s.input.touchMove }));
   check('touch.stick', moved.x - before.x > 20 && Math.abs(moved.y - before.y) < 12 && rel.on === false && rel.move.x === 0 && rel.move.y === 0, { dx: Math.round(moved.x - before.x), dy: Math.round(moved.y - before.y), afterRelease: rel });
-  const [ax, ay] = await center('attack');
-  const swung = page.waitForFunction(() => window.__echoborn.world.player.state === 'attack', null, { timeout: 3000, polling: 'raf' }).then(() => 'attack').catch(() => 'none');
+  // measured now (the layout can change once 'Use' hides); on a slow phone-sized canvas a tap and the
+  // frames after it can take seconds, so the swing gets a generous deadline
+  const [ax, ay] = await page.evaluate(() => {
+    const r = document.querySelector('.tbtn.attack').getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  });
+  const swung = page.waitForFunction(() => window.__echoborn.world.player.state === 'attack', null, { timeout: 30000, polling: 'raf' }).then(() => 'attack').catch(() => 'none');
   await page.touchscreen.tap(ax, ay);
   const st = await swung;
   const why = await page.evaluate(([x, y]) => {
@@ -151,15 +174,12 @@ const check = (name, ok, detail) => {
   await page.waitForTimeout(800);
   const deaths0 = await page.evaluate(() => window.__echoborn.save.stats.deaths);
   await kill(page);
-  await page.waitForFunction(() => window.__echoborn.world.player.state !== 'dead' && !document.querySelector('.fade.on'), null, { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(600);
+  const back = await respawned(page);
   const p0 = await player(page);
-  await page.keyboard.down('KeyD');
-  await page.waitForTimeout(700);
-  await page.keyboard.up('KeyD');
+  await walkUntilMoved(page, 'KeyD', 10);
   const p1 = await player(page);
   const deaths1 = await page.evaluate(() => window.__echoborn.save.stats.deaths);
-  check('fail.groveDeathRespawn', deaths1 === deaths0 + 1 && p0.hp > 0 && p1.x - p0.x > 10, { deaths: [deaths0, deaths1], hp: p0.hp, moved: Math.round(p1.x - p0.x) });
+  check('fail.groveDeathRespawn', back && deaths1 === deaths0 + 1 && p0.hp > 0 && p1.x - p0.x > 10, { back, deaths: [deaths0, deaths1], hp: p0.hp, moved: Math.round(p1.x - p0.x) });
   await ctx.close();
 }
 
@@ -178,26 +198,24 @@ const check = (name, ok, detail) => {
   await page.waitForTimeout(1000);
   const run0 = await page.evaluate(() => window.__echoborn.area.run.id);
   await kill(page);
-  await page.waitForFunction(() => window.__echoborn.world.player.state !== 'dead' && !document.querySelector('.fade.on'), null, { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(800);
+  const again1 = await respawned(page);
   const second = await page.evaluate(() => ({ resolve: window.__echoborn.area.run.resolve, hp: window.__echoborn.world.player.hp }));
-  check('fail.expeditionSecondChance', second.resolve === 0 && second.hp > 0, second);
+  check('fail.expeditionSecondChance', again1 && second.resolve === 0 && second.hp > 0, { back: again1, ...second });
   await kill(page);
-  const card = await page.waitForSelector('[data-k=again]', { timeout: 15000 }).catch(() => null);
+  const card = await page.waitForSelector('[data-k=again]', { timeout: 120000 }).catch(() => null);
   await page.screenshot({ path: `${out}/expedition-results-fallen.png` });
   check('fail.expeditionResults', !!card);
   // F3: set out again -> a new run begins without passing through the Refuge
   if (card) await card.click();
-  await page.waitForFunction((id) => window.__echoborn?.area?.id === 'expedition' && window.__echoborn.area.run?.id !== id && !document.querySelector('.fade.on'), run0, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction((id) => window.__echoborn?.area?.id === 'expedition' && window.__echoborn.area.run?.id !== id && !document.querySelector('.fade.on'), run0, { timeout: 120000 }).catch(() => {});
   const run1 = await page.evaluate(() => ({ area: window.__echoborn.area.id, id: window.__echoborn.area.run?.id, quick: !!window.echobornTelemetry.current().milestones.quickRestart }));
   check('retention.setOutAgain', run1.area === 'expedition' && run1.id !== run0 && run1.quick, { from: run0, ...run1 });
   // and the other branch: fall twice again, then go home
-  await page.waitForTimeout(800);
+  await respawned(page);
   await kill(page);
-  await page.waitForFunction(() => window.__echoborn.world.player.state !== 'dead' && !document.querySelector('.fade.on'), null, { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(800);
+  await respawned(page);
   await kill(page);
-  const home = await page.waitForSelector('[data-k=home]', { timeout: 15000 }).catch(() => null);
+  const home = await page.waitForSelector('[data-k=home]', { timeout: 120000 }).catch(() => null);
   if (home) await home.click();
   await ready(page, 'refuge').catch(() => {});
   const back = await page.evaluate(() => ({ area: window.__echoborn.area.id, runs: window.__echoborn.save.runs }));

@@ -414,19 +414,27 @@ export class SecretsView {
   /** The empty ninth place in the Chorus: an outline that flickers, then is wiped away. */
   ninthGhost(x: number, y: number): void {
     const s = this.k.scene;
-    const im = s.add.image(x, y + 6, 'chars', s.textures.get('chars').has('keeper0') ? 'keeper0' : '__BASE').setOrigin(0.5, 1).setTint(0xffffff).setAlpha(0).setDepth(y + 5).setBlendMode(Phaser.BlendModes.ADD);
+    const im = s.add.image(x, y + 6, 'chars', s.textures.get('chars').has('keeper0') ? 'keeper0' : '__BASE').setOrigin(0.5, 1).setTintFill(0xffffff).setAlpha(0).setDepth(y + 5);
+    let wiped = false;
+    this.k.ring(x, y - 8, 0xffffff, 4, 22, 0.7);
     this.k.push({
       obj: im,
       t: 0,
-      life: 1.6,
+      life: 2.6,
       step: (o, k) => {
         const img = o.obj as Phaser.GameObjects.Image;
-        // it almost appears... and something wipes it from the top down
-        img.setAlpha(k < 0.5 ? (Math.floor(o.t * 14) % 2 ? 0.35 : 0.15) : 0.35 * (1 - (k - 0.5) * 2));
-        if (k >= 0.5) img.setCrop(0, (k - 0.5) * 2 * img.height, img.width, img.height);
+        // a white figure almost stands in the empty place, flickering... then is wiped away from the top
+        if (k < 0.55) img.setAlpha(Math.floor(o.t * 12) % 2 ? 0.72 : 0.38);
+        else {
+          if (!wiped) {
+            wiped = true;
+            this.k.spark(x, y - 22, 0xffffff, 6, 26);
+          }
+          const w = (k - 0.55) / 0.45;
+          img.setAlpha(0.7 * (1 - w)).setCrop(0, w * img.height, img.width, img.height);
+        }
       },
     });
-    this.k.spark(x, y - 10, 0xffffff, 4, 20);
   }
 
   private isOurs(p: Prop): boolean {

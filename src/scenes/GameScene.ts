@@ -569,13 +569,9 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'bossDefeated':
         if (!save.bosses.includes(e.id)) save.bosses.push(e.id);
-        // Phase 7: the area's anomalies quiet down now; the line about it waits for the boss's own beats
-        if (this.secrets) {
-          const acts = this.secrets.onBoss(e.id);
-          this.runSecretActions(acts.filter((a) => a.a !== 'hint'));
-          const later = acts.filter((a) => a.a === 'hint');
-          if (later.length) this.queueBeat(async () => this.runSecretActions(later));
-        }
+        // Phase 7: the area's anomalies quiet down now; the line about it waits for the boss's own beats (queued below)
+        const calmActs = this.secrets ? this.secrets.onBoss(e.id) : [];
+        this.runSecretActions(calmActs.filter((a) => a.a !== 'hint'));
         if (BOSS_SHARDS[e.id] && e.id !== 'archivist') {
           const paid = claim(save, `boss:${e.id}`, BOSS_SHARDS[e.id]);
           if (paid) ui.hint(L('+{n} Memory Shards', { n: paid }), 3000);
@@ -600,6 +596,10 @@ export class GameScene extends Phaser.Scene {
             const found = allFusions().filter((f) => save.fusions.includes(fusionId(f.carrier, f.infusion))).length;
             await ui.complete({ title: N('The Crossing holds its breath'), area: N('Shattered Crossing'), time: save.stats.playTime, kills: save.stats.kills, deaths: save.stats.deaths, fusions: found, totalFusions: allFusions().length });
           });
+        }
+        {
+          const later = calmActs.filter((a) => a.a === 'hint');
+          if (later.length) this.queueBeat(async () => this.runSecretActions(later));
         }
         this.persist(true);
         break;

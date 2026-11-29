@@ -247,7 +247,7 @@ Documentazione ufficiale riletta il 2026-11-28 (sezione Fase 7 di [CRAZYGAMES.md
 - **Regressione Fase 5** (`tools/e2e-p5.mjs`): risultati diversi secondo il carico della macchina.
   - Con la macchina più veloce: 10/12. I due fallimenti erano un **bug reale della Fase 7**, ora corretto (sezione 18).
   - Con la macchina più lenta (5-6 FPS): 8/12.
-  - Nelle stesse condizioni la **build della Fase 6** passa 7/12, fallendo gli stessi scenari: morte e respawn, seconda possibilità, risultati, "Set out again". I tempi di attesa dei test non bastano a quel frame rate. **Non è una regressione, ma oggi questi 4 scenari non risultano verificati in nessuna delle due build.**
+  - Nelle stesse condizioni la **build della Fase 6** passa 7/12, fallendo gli stessi scenari: morte e respawn, seconda possibilità, risultati, "Set out again". I tempi di attesa dei test non bastano a quel frame rate. **Non è una regressione, ma oggi questi 4 scenari non risultano verificati in nessuna delle due build.** *Aggiornamento (sezione 23)*: con attese basate sulle condizioni la suite passa **12/12**.
 
 **Verifiche visive**, controllate a vista e non solo generate:
 - circa 30 screenshot di tutti i luoghi nuovi (`tools/secretshot.mjs`);
@@ -307,10 +307,10 @@ Il tempo speso a cercare qualcosa di introvabile non conta come coinvolgimento.
 ## 21. Build giocabile
 - `npm run build` produce `dist/`, verificata servendola con `vite preview` e giocandola con Playwright.
 - `npm run preview` per giocarla in locale.
-- Pacchetto di upload **rigenerato**: `release/ECHOBORN-CrazyGames.zip`, 557.809 byte (circa 545 KB), 8 file, 1,9 MB estratti, `index.html` alla radice, nessun percorso assoluto. `tools/release.mjs` ha servito la build estratta come sito statico: avvio senza errori e senza richieste fallite (screenshot `release/smoke-extracted-build.png`).
+- Pacchetto di upload **rigenerato dopo la seconda ondata**: `release/ECHOBORN-CrazyGames.zip`, 569.925 byte (circa 557 KB), 8 file, 1,94 MB estratti, `index.html` alla radice, nessun percorso assoluto. `tools/release.mjs` ha servito la build estratta come sito statico: avvio senza errori e senza richieste fallite (screenshot `release/smoke-extracted-build.png`).
 
 ## 22. Problemi aperti e non fatto (dichiarati)
-> **Aggiornamento (seconda ondata, sezione 23)**: i punti 2, 4 e 9 sono chiusi. Restano aperti gli altri.
+> **Aggiornamento (seconda ondata, sezione 23)**: i punti 2, 3, 4 e 9 sono chiusi. Restano aperti gli altri.
 
 1. **Nessun playtest umano**: non si sa ancora se i segreti si trovano, se gli indizi si capiscono, se il laboratorio è "estremamente difficile" o solo invisibile.
 2. **Segreti ambientali sotto l'obiettivo**: 15 contro 20–25 (sezione 20).
@@ -353,7 +353,20 @@ Chiude tre lacune dichiarate nella sezione 22: segreti ambientali sotto l'obiett
 - build di produzione: bundle da 1.839,5 a **1.877,1 KB** (542 KB gzip);
 - screenshot guardati a vista per pietre (prima e dopo il boss), nascondiglio, bacheca e cenere (prima e dopo), cristallo con Brace e con Specchio, porta murata (prima e dopo il Cavaliere), campane (prima e dopo), pozzo, lettera accanto al cristallo di Lyra. Due correzioni nate da qui: il nascondiglio era coperto dalla chioma ed è stato allargato con gli oggetti nella riga visibile; la cenere era invisibile su pietra scura ed è stata schiarita.
 
-**Non verificato o non fatto**:
-- nessuno scenario Playwright per i cinque segreti nuovi e per le due scene nuove: le scene non sono state guardate in movimento nel browser, solo verificate nei dati e nei test;
-- lo zip di upload in `release/` è ancora quello della prima consegna e va rigenerato con `node tools/release.mjs`;
-- restano aperti gli altri punti della sezione 22: playtest umani, i 4 scenari della Fase 5, musica in bozza, materiali dello store, nessun test su hardware reale.
+**Verificato nel browser** (build di produzione):
+- Playwright dei segreti **18/18**, 0 errori: i 12 scenari precedenti più 6 nuovi, tutti con **input reali**:
+  - Traccia di Fenice mirata col mouse sulla cenere;
+  - lo Specchio equipaggiato davanti al cristallo, con la scena guardata intera;
+  - un Passo Gemello tra le campane, con la scena intera;
+  - un Impulso nel pozzo;
+  - le pietre: prima l'acqua blocca, dopo si cammina fino al nascondiglio;
+  - Lyra e la lettera;
+- sequenze di fotogrammi delle due scene nuove. Ne sono nate due correzioni: le otto voci erano ammassate (arco più largo) e il nono posto vuoto era quasi invisibile (ora è una sagoma bianca che viene cancellata dall’alto);
+- il messaggio sulle anomalie calmate ora aspetta la fine delle scene del boss.
+
+**Regressioni**:
+- Fase 5 **12/12**: i 4 scenari prima non verificati passano con attese basate sulle condizioni, e il colpo touch con una scadenza adatta a un telefono lento;
+- Fase 6 **11/11**;
+- zip di upload **rigenerato**: 569.925 byte, avvio da estratto senza errori.
+
+**Restano aperti**: playtest umani, musica in bozza, materiali dello store, nessun test su hardware reale (né Safari/iOS, né anteprima del portale), la visione del Nono Eco che trasforma solo il Rifugio.

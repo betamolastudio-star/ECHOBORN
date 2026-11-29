@@ -5,6 +5,56 @@ Date: 2026-11-28 / 29. Branch `phase-7`, partito dal tag `phase-6-done`.
 - **Confronti**: build della Fase 6 sulla porta 4182, da un worktree separato.
 - **Browser**: Chrome headless con rendering software. In questo ambiente il gioco gira a 5-12 FPS secondo il carico della macchina, e a frame rate basso la simulazione rallenta (comportamento preesistente, uguale nella Fase 6).
 
+## Seconda ondata (2026-11-29): cinque segreti nuovi, anomalie, commenti
+Commit di partenza `3264efc`; nuovi controlli dopo la verifica nel browser.
+
+**Test logici: 154/154** (erano 144). I 10 nuovi in `tests/secrets.test.ts` coprono:
+- Traccia di Fenice: tre suggerimenti per i tentativi sbagliati, fuoco nemico ignorato, una volta sola, la pagina dopo il caricamento;
+- un **lancio reale** di Traccia di Fenice dal giocatore nella simulazione, e la Brace semplice che non basta;
+- il cristallo del Coro: una voce per Eco portato, la doppia voce con lo Specchio;
+- le campane: una da sola, una camminata troppo lenta, un Impulso. E due prove reali nella simulazione: **Passo Gemello**, e **Specchio**, con il doppio che colpisce una campana mentre il giocatore colpisce l'altra;
+- il pozzo;
+- le pietre: prima e dopo il boss, dal vivo e dopo il caricamento;
+- le anomalie della Crossing;
+- i commenti di Lyra e Orren.
+
+Italiano: **1185/1185** stringhe.
+
+**Playwright, scenari nuovi in `tools/e2e-secrets.mjs`** (build di produzione, input reali):
+
+| Scenario | Come | Esito |
+|---|---|---|
+| The Unburnt Letter | Brace+Richiamo equipaggiati, mouse sulla cenere, K: la fusione disbrucia il biglietto; lettura con Invio | ✅ |
+| The Chorus Crystal | Specchio equipaggiato, E sul cristallo, scena *The Eight Voices* guardata fino alla fine | ✅ (controllo restituito, zoom 1) |
+| The Twin Bells | Balzo+Specchio, mouse sulla seconda campana, K: un Passo Gemello suona le due campane insieme; scena *Everyone Home* intera | ✅ (nastri rimasti) |
+| The Well That Answers | Impulso mirato sul pozzo | ✅ |
+| The Stilled Stones | prima del boss si tiene premuto S: l'acqua blocca; dopo si cammina sulle pietre fino al nascondiglio | ✅ |
+| Lyra e la lettera | E su Lyra nel Rifugio: il dialogo, poi la lettera accanto al suo cristallo | ✅ |
+
+**Regressione della suite completa** (18 scenari): **18/18**, 0 errori di console: i 12 scenari della prima consegna più i 6 nuovi.
+
+**Verifiche visive**, controllate a vista:
+- schermate di tutti i luoghi nuovi, prima e dopo;
+- sequenze di fotogrammi delle due scene nuove (`tools/filmstrip.mjs`).
+
+Correzioni nate da qui:
+- nascondiglio coperto dalla chioma: allargato, oggetti nella riga visibile;
+- cenere invisibile su pietra scura: schiarita;
+- le otto voci del Coro ammassate: arco più largo;
+- il nono posto vuoto quasi invisibile: ora è una sagoma bianca che tremola e viene cancellata dall'alto;
+- il messaggio sulle anomalie calmate arrivava sopra la memoria del boss: ora aspetta la fine delle sue scene.
+
+Una sonda (`tools/dbg-bells.mjs`) ha confermato che fumetti e campane funzionano. Nella prima sequenza mancavano solo perché a 18–35 FPS le scene scorrono al rallentatore, un comportamento già noto.
+
+**Regressione della Fase 5** (`tools/e2e-p5.mjs`): **12/12**, 0 errori.
+- I 4 scenari che non risultavano verificati ora passano: morte e respawn, seconda possibilità, risultati, *Set out again*. Bastava sostituire le attese fisse (15 e 30 secondi) con attese su condizioni: eroina viva e controllabile, carta dei risultati, nuova spedizione.
+- Con la stessa correzione passa anche il colpo touch. Nella vista mobile (800×450 a densità doppia, qui 3–5 FPS) superava la vecchia scadenza di 3 secondi. Una sonda (`tools/dbg-touch.mjs`) ha confermato che il tocco arriva e il colpo parte.
+
+**Regressione della Fase 6** (`tools/e2e-story.mjs`): **11/11**, 0 errori.
+
+**Pacchetto di upload rigenerato**: 569.925 byte, 8 file, 1,94 MB estratti. L'avvio da estratto non dà errori né richieste fallite.
+
+
 ## Test logici: 144/144
 I 122 della Fase 6, più 22 in `tests/secrets.test.ts`:
 - salvataggio v5: migrazione da v4 e dati ostili scartati campo per campo;

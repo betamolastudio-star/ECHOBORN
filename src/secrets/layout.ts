@@ -135,9 +135,10 @@ export const CHORUS_VOICE: Record<string, number> = { ember: 62, blink: 64, puls
 /** Where the Chorus stands around its crystal in "scene:chorus": eight voices, then the empty ninth place. */
 export function chorusSlots(): [number, number][] {
   const out: [number, number][] = [];
+  // a wide arc south and west of the crystal, all on the island, a tile and a half between voices
   for (let i = 0; i < 9; i++) {
-    const a = ((60 + i * 17.5) * Math.PI) / 180;
-    out.push([Math.round((CHORUS_AT[0] + 2.8 * Math.cos(a)) * 100) / 100, Math.round((CHORUS_AT[1] + 1.8 * Math.sin(a)) * 100) / 100]);
+    const a = ((60 + i * 20) * Math.PI) / 180;
+    out.push([Math.round((CHORUS_AT[0] + 4.2 * Math.cos(a)) * 100) / 100, Math.round((CHORUS_AT[1] + 2.6 * Math.sin(a)) * 100) / 100]);
   }
   return out;
 }
@@ -271,7 +272,7 @@ function crossingProps(): PropSpec[] {
     { k: 'curio', id: 'letter.page', at: LETTER_ASHES, frame: 'letterPage', prompt: N('Read'), when: flag('letter.whole') },
     // the Chorus Crystal: it answers the echo you carry
     { k: 'curio', id: 'chorus.crystal', at: CHORUS_AT, frame: 'chorusCrystal', solid: true, hw: 6, hh: 4, prompt: N('Listen') },
-    { k: 'curio', id: 'chorus.tablet', at: [53.3, 16.3], frame: 'tablet', solid: true, hw: 5, hh: 3, prompt: N('Read') },
+    { k: 'curio', id: 'chorus.tablet', at: [51.4, 16.4], frame: 'tablet', solid: true, hw: 5, hh: 3, prompt: N('Read') },
     // the Secret Melody
     { k: 'curio', id: 'note.e', at: NOTES['note.e'].at, frame: 'note3', prompt: N('Listen') },
     { k: 'curio', id: 'note.f', at: NOTES['note.f'].at, frame: 'note4', prompt: N('Listen') },

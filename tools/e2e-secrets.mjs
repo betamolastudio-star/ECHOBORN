@@ -374,6 +374,168 @@ if (want('collection')) {
   await ctx.close();
 }
 
+// ------------------------------------------------------------------ second wave: five more secrets, real inputs
+/** Screen position of a world point (for aiming the pointer). */
+const aimAt = (page, wx, wy) =>
+  page.evaluate(([x, y]) => {
+    const sc = window.__echoborn.scene;
+    const cam = sc.cameras.main;
+    const z = sc.scale.zoom;
+    return { x: (x - cam.worldView.x) * cam.zoom * z, y: (y - cam.worldView.y) * cam.zoom * z };
+  }, [wx, wy]);
+const propXY = (page, sid) => page.evaluate((id) => {
+  const p = window.__echoborn.world.props.find((q) => q.sid === id);
+  return p ? { x: p.x, y: p.y } : null;
+}, sid);
+
+if (want('letter')) {
+  const { ctx, page } = await open('area=crossing&at=23,10', baseSave({ slots: ['ember', 'recall'] }));
+  await page.waitForTimeout(1500);
+  await at(page, 22.6, 9.1);
+  await page.waitForTimeout(500);
+  const ash = await propXY(page, 'letter.ashes');
+  const aim = await aimAt(page, ash.x, ash.y);
+  await page.mouse.move(aim.x, aim.y);
+  await page.waitForTimeout(300);
+  let whole = false;
+  for (let i = 0; i < 4 && !whole; i++) {
+    await page.keyboard.press('KeyK');
+    for (let k = 0; k < 10 && !whole; k++) {
+      await page.waitForTimeout(500);
+      whole = (await state(page)).world.flags.includes('letter.whole');
+    }
+  }
+  await page.waitForSelector('.story-talk', { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}/letter-read.png` });
+  const readOk = await readAll(page);
+  const s = await state(page);
+  const pageProp = await propXY(page, 'letter.page');
+  check('letter: a real Phoenix Trace (Ember, then Recall) unburns the note; the page stays to be read again', whole && readOk && !!pageProp && s.world.secrets.includes('sec:crossing.letter') && s.input, { whole, readOk, page: !!pageProp, secrets: s.world.secrets });
+  await ctx.close();
+}
+
+if (want('chorus')) {
+  const { ctx, page } = await open('area=crossing&at=55,18', baseSave({ slots: ['mirror', 'pulse'] }));
+  await page.waitForTimeout(1500);
+  await at(page, 56.3, 17.5);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('KeyE');
+  const started = await waitCine(page, 12000);
+  await page.waitForTimeout(3600);
+  await page.screenshot({ path: `${out}/chorus-voices.png` });
+  await page.waitForTimeout(2400);
+  await page.screenshot({ path: `${out}/chorus-ninth.png` });
+  const done = await settle(page, 90000);
+  const s = await state(page);
+  check('chorus: carrying the Mirror the crystal sings with itself; the scene plays to the end and hands control back', started && done && s.world.secrets.includes('sec:crossing.chorus') && s.seen.includes('scene:chorus') && s.input && s.zoom === 1 && s.camFree, { started, done, zoom: s.zoom, camFree: s.camFree, input: s.input });
+  await ctx.close();
+}
+
+if (want('bells')) {
+  const { ctx, page } = await open('area=refuge&at=25,29', baseSave({ slots: ['blink', 'mirror'] }));
+  await page.waitForTimeout(1500);
+  const a = await propXY(page, 'bell.a');
+  const b = await propXY(page, 'bell.b');
+  await at(page, (a.x + 14 - 8) / 16, (a.y + 10 - 8) / 16);
+  await page.waitForTimeout(500);
+  const aim = await aimAt(page, b.x, b.y + 10);
+  await page.mouse.move(aim.x, aim.y);
+  await page.waitForTimeout(300);
+  let started = false;
+  for (let i = 0; i < 3 && !started; i++) {
+    if (i) {
+      await at(page, (a.x + 14 - 8) / 16, (a.y + 10 - 8) / 16);
+      await page.waitForTimeout(1500);
+    }
+    await page.keyboard.press('KeyK');
+    started = await waitCine(page, 8000);
+  }
+  await page.waitForTimeout(1600);
+  await page.screenshot({ path: `${out}/bells-everyone.png` });
+  const done = await settle(page, 90000);
+  const s = await state(page);
+  const lit = await page.evaluate(() => window.__echoborn.world.props.filter((p) => p.sid?.startsWith('bell.')).every((p) => p.lit));
+  check('bells: a real Twin Step from one bell to the other rings both; everyone turns; ribbons stay', started && done && s.world.secrets.includes('sec:refuge.bells') && s.seen.includes('scene:bells') && lit && s.input, { started, done, lit });
+  await ctx.close();
+}
+
+if (want('well')) {
+  const { ctx, page } = await open('area=refuge&at=19,27', baseSave({ slots: ['pulse', 'ember'] }));
+  await page.waitForTimeout(1500);
+  await at(page, 19, 26.5);
+  await page.waitForTimeout(500);
+  const w = await propXY(page, 'well.depth');
+  const aim = await aimAt(page, w.x, w.y);
+  await page.mouse.move(aim.x, aim.y);
+  let awake = false;
+  for (let i = 0; i < 3 && !awake; i++) {
+    await page.keyboard.press('KeyK');
+    for (let k = 0; k < 8 && !awake; k++) {
+      await page.waitForTimeout(500);
+      awake = (await state(page)).world.flags.includes('well.awake');
+    }
+  }
+  await page.waitForSelector('.story-talk', { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}/well-answers.png` });
+  const readOk = await readAll(page);
+  const s = await state(page);
+  check('well: a real Pulse at the well wakes what sleeps at the bottom (once)', awake && readOk && s.world.secrets.includes('sec:refuge.well'), { awake, readOk, shards: s.shards });
+  await ctx.close();
+}
+
+if (want('stilled')) {
+  // before the Rootbound falls: the stones hang over the water and you cannot cross
+  const loose = await open('area=grove&at=14,37', baseSave({ bosses: ['knight'] }));
+  await loose.page.waitForTimeout(1500);
+  await hold(loose.page, 'KeyS', 3500);
+  const s0 = await state(loose.page);
+  await loose.page.screenshot({ path: `${out}/stilled-loose.png` });
+  await loose.ctx.close();
+  // after: walk down over the settled stones into the hiding place
+  const { ctx, page } = await open('area=grove&at=14,37', baseSave());
+  await page.waitForTimeout(1500);
+  await page.keyboard.down('KeyS');
+  let found = false;
+  for (let k = 0; k < 16 && !found; k++) {
+    await page.waitForTimeout(400);
+    found = (await state(page)).world.secrets.includes('sec:grove.stilled');
+  }
+  await page.keyboard.up('KeyS');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/stilled-hideout.png` });
+  const s1 = await state(page);
+  check('stilled: the water blocks the way while the Rootbound stands; after, you walk over the stones into the hiding place', s0.py < 39 * 16 && found && s1.py > 41.5 * 16, { yBefore: (s0.py / 16).toFixed(1), found, yAfter: (s1.py / 16).toFixed(1) });
+  await ctx.close();
+}
+
+if (want('lyratalk')) {
+  const { ctx, page } = await open('area=refuge&at=30,23', baseSave({ world: { secrets: ['sec:crossing.letter'], flags: ['letter.whole'] } }));
+  await page.waitForTimeout(1500);
+  const lyra = await page.evaluate(() => {
+    const p = window.__echoborn.world.props.find((q) => q.who === 'lyra');
+    return p ? { x: p.x, y: p.y } : null;
+  });
+  await at(page, (lyra.x - 8) / 16, (lyra.y + 14 - 8) / 16);
+  await page.waitForTimeout(400);
+  let talked = false;
+  for (let i = 0; i < 4 && !talked; i++) {
+    await page.keyboard.press('KeyE');
+    talked = await page.waitForSelector('.story-talk', { timeout: 3000 }).then(() => true).catch(() => false);
+  }
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}/lyra-letter.png` });
+  const readOk = await readAll(page);
+  await page.waitForTimeout(800);
+  await at(page, 29.4, 22.6);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${out}/lyra-letter-kept.png` });
+  const s = await state(page);
+  check('lyra: in the Refuge she talks about the letter once, then keeps it by her crystal', talked && readOk && s.seen.includes('talk:lyra.sec.letter'), { talked, readOk });
+  await ctx.close();
+}
+
 log('errors', errors.length, JSON.stringify([...new Set(errors)].slice(0, 12)));
 const pass = Object.values(R).filter((r) => r.ok).length;
 log(`${pass}/${Object.keys(R).length} passed`);
